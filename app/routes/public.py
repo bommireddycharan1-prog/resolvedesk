@@ -76,3 +76,15 @@ def service_worker():
 def pwa_manifest():
     """Serve the PWA manifest from root scope `/`."""
     return send_from_directory(current_app.static_folder, "manifest.json", mimetype="application/manifest+json")
+
+
+@public_bp.route("/privacy")
+def privacy():
+    """Render the public Privacy Policy page."""
+    return render_template("public/privacy.html")
+
+
+@public_bp.route("/terms")
+def terms():
+    """Render the public Terms of Use page."""
+    return render_template("public/terms.html")

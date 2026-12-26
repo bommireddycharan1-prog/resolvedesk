@@ -855,3 +855,71 @@ def test_call_waiting_busy_line_and_notification(app, client):
         assert "Call waiting" in cw_notif.title
         assert "Anonymous Student" in cw_notif.message
 
+
+def test_privacy_terms_auto_close_and_admin_audit_log(app, client):
+    # 1. Public legal pages load cleanly
+    assert client.get("/privacy").status_code == 200
+    assert b"Anonymous Complaint Protection" in client.get("/privacy").data
+    assert client.get("/terms").status_code == 200
+    assert b"Auto-Close Policy" in client.get("/terms").data
+
+    # 2. Seed one stale Resolved complaint (8 days old) and one recent Resolved (2 days old)
+    with app.app_context():
+        from app.models import AdminAuditLog, ComplaintComment
+        from app.services.complaint_service import auto_close_stale_resolved_complaints
+
+        _admin, stu, outsider, fac, cse, cat = _seed_base()
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        old_res = Complaint(
+            reference_number="CMP-2026-AUTO1",
+            user_id=stu.user_id,
+            category_id=cat.category_id,
+            department_id=cse.department_id,
+            assigned_admin_id=fac.user_id,
+            title="Stale Resolved Ticket",
+            description="Resolved 8 days ago.",
+            priority="Low",
+            status="Resolved",
+            resolved_at=now - timedelta(days=8),
+        )
+        fresh_res = Complaint(
+            reference_number="CMP-2026-AUTO2",
+            user_id=stu.user_id,
+            category_id=cat.category_id,
+            department_id=cse.department_id,
+            assigned_admin_id=fac.user_id,
+            title="Fresh Resolved Ticket",
+            description="Resolved 2 days ago.",
+            priority="Low",
+            status="Resolved",
+            resolved_at=now - timedelta(days=2),
+        )
+        db.session.add_all([old_res, fresh_res])
+        db.session.flush()
+        db.session.add(
+            ComplaintComment(complaint_id=old_res.complaint_id, author_id=stu.user_id, body="Old chat msg")
+        )
+        db.session.commit()
+        old_id, fresh_id, out_id = old_res.complaint_id, fresh_res.complaint_id, outsider.user_id
+
+        closed_count = auto_close_stale_resolved_complaints(days=7)
+        assert closed_count == 1
+        assert db.session.get(Complaint, old_id).status == "Closed"
+        assert db.session.get(Complaint, fresh_id).status == "Resolved"
+        assert ComplaintComment.query.filter_by(complaint_id=old_id).count() == 0
+
+    # 3. Non-admin cannot access /admin/audit-logs (403)
+    client.post("/login", data={"email": "upgstu@sasi.ac.in", "password": "StuPass123"})
+    assert client.get("/admin/audit-logs").status_code == 403
+    client.post("/logout")
+
+    # 4. Admin toggles user active/inactive -> recorded in AdminAuditLog and shown on page
+    client.post("/login", data={"email": "upgadmin@sasi.ac.in", "password": "AdminPass1"})
+    client.post(f"/admin/users/{out_id}/toggle-active", follow_redirects=True)
+    client.post(f"/admin/users/{out_id}/toggle-active", follow_redirects=True)
+
+    log_html = client.get("/admin/audit-logs").data
+    assert b"User Deactivated" in log_html
+    assert b"User Reactivated" in log_html
+    assert b"Outsider Student" in log_html
+

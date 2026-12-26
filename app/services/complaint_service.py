@@ -869,3 +869,72 @@ def apply_complaint_filters(
         query = query.order_by(Complaint.created_at.desc())
 
     return query
+
+
+_LAST_MAINTENANCE_RUN_TS: float = 0.0
+
+
+def auto_close_stale_resolved_complaints(days: int = 7) -> int:
+    """Auto-close uncontested Resolved complaints older than `days` days."""
+    from datetime import timedelta
+    import time as _time
+
+    cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=days)
+    stale = Complaint.query.filter(
+        Complaint.status == "Resolved",
+        Complaint.resolved_at.isnot(None),
+        Complaint.resolved_at < cutoff,
+    ).all()
+    if not stale:
+        return 0
+
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    closed_count = 0
+    for comp in stale:
+        comp.status = "Closed"
+        comp.closed_at = now
+        actor_id = comp.assigned_admin_id or comp.user_id
+        db.session.add(
+            StatusLog(
+                complaint_id=comp.complaint_id,
+                changed_by=actor_id,
+                previous_status="Resolved",
+                new_status="Closed",
+                note=f"Automatically closed after {days} days without objection.",
+                changed_at=now,
+            )
+        )
+        db.session.commit()
+        purge_complaint_chat(comp.complaint_id)
+        try:
+            from app.services.notification_service import _safe_create_notification
+            _safe_create_notification(
+                user_id=comp.user_id,
+                complaint_id=comp.complaint_id,
+                title=f"{comp.reference_number} auto-closed",
+                message=f"Your resolved complaint '{comp.title}' was automatically closed after {days} days.",
+            )
+        except Exception:
+            pass
+        closed_count += 1
+    return closed_count
+
+
+def run_periodic_maintenance(interval_seconds: int = 21600) -> dict:
+    """Run auto-close & overdue SLA check at most once per `interval_seconds` (default 6h)."""
+    import time as _time
+    from app.services.notification_service import notify_sla_overdue
+
+    global _LAST_MAINTENANCE_RUN_TS
+    now_ts = _time.time()
+    if now_ts - _LAST_MAINTENANCE_RUN_TS < interval_seconds:
+        return {"skipped": True, "auto_closed": 0, "sla_alerts": 0}
+
+    _LAST_MAINTENANCE_RUN_TS = now_ts
+    auto_closed = auto_close_stale_resolved_complaints(days=7)
+    open_items = Complaint.query.filter(
+        Complaint.status.in_(("Pending", "Assigned", "In Progress", "Reopened"))
+    ).all()
+    overdue = [c for c in open_items if c.is_overdue]
+    sla_alerts = notify_sla_overdue(overdue) if overdue else 0
+    return {"skipped": False, "auto_closed": auto_closed, "sla_alerts": sla_alerts}

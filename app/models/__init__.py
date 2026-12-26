@@ -14,6 +14,7 @@ from app.models.complaint_comment import ComplaintComment
 from app.models.complaint_call import ComplaintCallSession, ComplaintCallIce
 from app.models.notification import Notification
 from app.models.push_subscription import PushSubscription
+from app.models.admin_audit_log import AdminAuditLog
 
 __all__ = [
     "Department",
@@ -33,6 +34,7 @@ __all__ = [
     "ComplaintCallIce",
     "Notification",
     "PushSubscription",
+    "AdminAuditLog",
     "PRIORITIES",
     "STATUSES",
     "ALLOWED_TRANSITIONS",

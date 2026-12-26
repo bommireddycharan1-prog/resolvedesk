@@ -8,6 +8,7 @@ from app.extensions import db
 from app.models import (
     ACADEMIC_LEVELS,
     AcademicProgramme,
+    AdminAuditLog,
     Category,
     Complaint,
     Department,
@@ -16,11 +17,13 @@ from app.models import (
     User,
     YEARS_BY_LEVEL,
 )
+from app.services.audit_service import record_admin_action
 from app.services.complaint_service import (
     apply_complaint_filters,
     assign_complaint,
     delete_complaint,
     get_admin_dashboard_stats,
+    run_periodic_maintenance,
     update_complaint_status,
 )
 from app.services.validation import admin_required, validate_email
@@ -31,6 +34,10 @@ admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
 @admin_bp.route("/dashboard")
 @admin_required
 def dashboard():
+    try:
+        run_periodic_maintenance(interval_seconds=21600)
+    except Exception:
+        db.session.rollback()
     data = get_admin_dashboard_stats()
     return render_template("admin/dashboard.html", data=data)
 
@@ -316,6 +323,13 @@ def toggle_user_active(user_id: int):
     target.is_active = not target.is_active
     db.session.commit()
     state = "reactivated" if target.is_active else "deactivated"
+    record_admin_action(
+        current_user,
+        "USER_REACTIVATED" if target.is_active else "USER_DEACTIVATED",
+        "User",
+        f"{target.full_name} ({target.email})",
+        f"Account {state}.",
+    )
     flash(f"Account for {target.full_name} has been {state}.", "success")
     return redirect(request.referrer or url_for("admin.users"))
 
@@ -379,6 +393,13 @@ def delete_user(user_id: int):
     for key in attachment_keys:
         delete_complaint_attachment(key)
 
+    record_admin_action(
+        current_user,
+        "USER_DELETED",
+        "User",
+        f"{deleted_name} ({deleted_email})",
+        f"Permanently deleted account and {len(owned_cids)} owned complaint(s).",
+    )
     flash(
         f"Permanently deleted {deleted_name} ({deleted_email}) and all associated records. That email can now register a new account.",
         "success",
@@ -400,6 +421,13 @@ def verify_user_email(user_id: int):
         target.email_verified = True
         target.email_verified_at = datetime.now(timezone.utc).replace(tzinfo=None)
         db.session.commit()
+        record_admin_action(
+            current_user,
+            "EMAIL_MANUALLY_VERIFIED",
+            "User",
+            f"{target.full_name} ({target.email})",
+            "Verified email manually by administrator.",
+        )
         flash(f"Email verified manually for {target.full_name}.", "success")
     return redirect(request.referrer or url_for("admin.user_detail", user_id=user_id))
 
@@ -420,6 +448,13 @@ def approve_faculty(user_id: int):
         target.is_faculty_approved = True
         db.session.commit()
         notify_faculty_approved(target)
+        record_admin_action(
+            current_user,
+            "FACULTY_APPROVED",
+            "User",
+            f"{target.full_name} ({target.email})",
+            "Approved Faculty account for complaint routing.",
+        )
         flash(f"Approved Faculty account for {target.full_name}. They can now log in and receive complaints.", "success")
     return redirect(request.referrer or url_for("admin.users"))
 
@@ -437,6 +472,13 @@ def check_sla():
         flash("All open complaints are currently within SLA thresholds.", "success")
     else:
         notified = notify_sla_overdue(overdue)
+        record_admin_action(
+            current_user,
+            "SLA_CHECK_TRIGGERED",
+            "System",
+            f"{len(overdue)} overdue complaint(s)",
+            f"Alerted {notified} administrator(s).",
+        )
         flash(f"SLA alert sent for {len(overdue)} overdue complaint(s) to {notified} administrator(s).", "warning")
     return redirect(request.referrer or url_for("admin.dashboard"))
 
@@ -597,5 +639,33 @@ def toggle_programme(programme_id: int):
     prog.is_active = not prog.is_active
     db.session.commit()
     state = "activated" if prog.is_active else "deactivated"
+    record_admin_action(
+        current_user,
+        "PROGRAMME_TOGGLED",
+        "Programme",
+        f"{prog.programme_code} — {prog.programme_name}",
+        f"Programme {state}.",
+    )
     flash(f"Programme '{prog.programme_code}' {state}.", "success")
     return redirect(request.referrer or url_for("admin.programmes"))
+
+
+@admin_bp.route("/audit-logs")
+@admin_required
+def audit_logs():
+    """Display the immutable log of sensitive administrator actions."""
+    action_filter = request.args.get("action", "").strip()
+    q = AdminAuditLog.query
+    if action_filter:
+        q = q.filter(AdminAuditLog.action == action_filter)
+    logs = q.order_by(AdminAuditLog.created_at.desc(), AdminAuditLog.audit_id.desc()).limit(200).all()
+    actions = [
+        r[0]
+        for r in db.session.query(AdminAuditLog.action).distinct().order_by(AdminAuditLog.action.asc()).all()
+    ]
+    return render_template(
+        "admin/audit_logs.html",
+        logs=logs,
+        actions=actions,
+        action_filter=action_filter,
+    )

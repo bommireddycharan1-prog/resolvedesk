@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Privacy Policy — ResolveDesk{% endblock %}
+
+{% block content %}
+<section class="container" style="padding: 44px 18px 64px; max-width: 820px;">
+  <div style="margin-bottom: 24px;">
+    <a href="{{ url_for('public.index') }}" style="font-size:0.8125rem; color:var(--brand);">&larr; Back to ResolveDesk</a>
+    <h1 style="margin-top:12px; font-size:1.75rem; color:var(--text-heading);">Privacy Policy</h1>
+    <p style="color:var(--text-muted); font-size:0.875rem; margin-top:4px;">Last updated: December 2026 &middot; SASI Institute Complaint Management Portal</p>
+  </div>
+
+  <div class="panel" style="padding:24px; display:flex; flex-direction:column; gap:18px; line-height:1.65; color:var(--text-secondary); font-size:0.9rem;">
+    <div>
+      <h2 style="font-size:1.05rem; color:var(--text-heading); margin-bottom:6px;">1. Who May Use ResolveDesk</h2>
+      <p>Self-registration is restricted to verified institutional email addresses ending in <strong>@{{ allowed_email_domain }}</strong>. Email ownership is confirmed through a single-use, time-limited 6-digit OTP sent via Resend.</p>
+    </div>
+
+    <div>
+      <h2 style="font-size:1.05rem; color:var(--text-heading); margin-bottom:6px;">2. Anonymous Complaint Protection</h2>
+      <p>When a student submits a complaint with <strong>Anonymous</strong> enabled, their name, email address, roll number, and academic details are hidden from faculty members, notifications, and chat headers. Please note that if you voluntarily start or accept a live voice call on an anonymous complaint, your voice may be recognizable to the recipient; a confirmation prompt is shown before joining.</p>
+    </div>
+
+    <div>
+      <h2 style="font-size:1.05rem; color:var(--text-heading); margin-bottom:6px;">3. Direct Chat, Images &amp; Call Data Retention</h2>
+      <p>Direct Student &harr; Faculty chat is unlocked only after a faculty member accepts the complaint. Administrators cannot read private Student &harr; Faculty chat messages. When a complaint is marked <strong>Resolved</strong> or <strong>Closed</strong> (or deleted), all chat messages, chat photos, voice call signaling records, and ICE candidates are <strong>permanently deleted</strong> from our database and cloud object storage (Backblaze B2).</p>
+    </div>
+
+    <div>
+      <h2 style="font-size:1.05rem; color:var(--text-heading); margin-bottom:6px;">4. Notifications &amp; Email Usage</h2>
+      <p>Email delivery is reserved strictly for Sign-up OTP, Forgot Password OTP, and Support submissions. Routine complaint updates, assignments, chat messages, and incoming voice calls use in-app alerts and optional device Web Push notifications (you can enable or disable push notifications per device on the Notifications page).</p>
+    </div>
+
+    <div>
+      <h2 style="font-size:1.05rem; color:var(--text-heading); margin-bottom:6px;">5. Security &amp; Account Deletion</h2>
+      <p>Passwords are stored solely as salted cryptographic hashes. Sensitive administrator actions (approving faculty, deactivating/deleting accounts, and managing academic directories) are recorded in an internal audit log. Deleted user accounts are permanently removed from the database, allowing the same email address to register again if authorized.</p>
+    </div>
+  </div>
+</section>
+{% endblock %}
