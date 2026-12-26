@@ -57,16 +57,8 @@
     <div class="stepper" role="list" aria-label="Complaint status progress">
       {% for stage in timeline_stages %}
         {% set idx = loop.index0 %}
-        {% set is_current = (stage == complaint.status) %}
-        {% set is_done = (idx < current_stage_index) and (
-            (stage in reached_statuses)
-            or (stage == 'Assigned' and complaint.assigned_admin_id is not none)
-            or (stage == 'Resolved' and complaint.status == 'Closed')
-        ) %}
-        {% if stage == 'Closed' and complaint.status == 'Closed' %}
-          {% set is_done = true %}
-          {% set is_current = false %}
-        {% endif %}
+        {% set is_current = (stage == complaint.status) and (complaint.status != 'Closed') %}
+        {% set is_done = (idx < current_stage_index) or (complaint.status == 'Closed' and stage == 'Closed') %}
         <div class="stepper-step {{ 'is-done' if is_done else ('is-current' if is_current else '') }}" role="listitem">
           <div class="stepper-node">
             {% if is_done %}
