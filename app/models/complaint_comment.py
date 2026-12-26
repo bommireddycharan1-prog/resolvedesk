@@ -29,11 +29,23 @@ class ComplaintComment(db.Model):
     )
     body = db.Column(db.Text, nullable=False, default="")
     image_key = db.Column(db.String(255), nullable=True)
+    reply_to_id = db.Column(
+        db.Integer,
+        db.ForeignKey("complaint_comments.comment_id", ondelete="SET NULL", onupdate="CASCADE"),
+        nullable=True,
+    )
+    reactions_json = db.Column(db.Text, nullable=True)
+    is_pinned = db.Column(db.Boolean, nullable=False, default=False)
     seen_at = db.Column(db.DateTime, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=_utcnow)
 
     complaint = db.relationship("Complaint", back_populates="comments")
     author = db.relationship("User", foreign_keys=[author_id])
+    reply_to = db.relationship(
+        "ComplaintComment",
+        remote_side=[comment_id],
+        foreign_keys=[reply_to_id],
+    )
 
     def __repr__(self) -> str:
         return f"<ComplaintComment {self.comment_id} on complaint {self.complaint_id}>"

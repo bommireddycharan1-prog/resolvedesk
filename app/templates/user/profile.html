@@ -216,7 +216,7 @@
         </div>
         <div class="meta-item">
           <span class="meta-label">Member Since</span>
-          <span class="meta-value tabular">{{ current_user.created_at.strftime('%d %b %Y') }}</span>
+          <span class="meta-value tabular">{{ current_user.created_at|ist('%d %b %Y') }}</span>
         </div>
         <div class="meta-item">
           <span class="meta-label">Complaints Submitted</span>

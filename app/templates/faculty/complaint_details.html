@@ -38,7 +38,7 @@
     <section class="panel">
       <div class="panel-header">
         <h2 class="panel-title">Complaint Description</h2>
-        <span class="table-sub tabular">Submitted {{ complaint.created_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+        <span class="table-sub tabular">Submitted {{ complaint.created_at|ist('%d %b %Y, %I:%M %p') }}</span>
       </div>
       <div class="panel-body">
         <div class="detail-description">{{ complaint.description }}</div>
@@ -92,7 +92,7 @@
             <div class="timeline-head">
               {{ status_badge(log.new_status) }}
               {% if log.previous_status %}<span class="timeline-time">from {{ log.previous_status }}</span>{% endif %}
-              <span class="timeline-time tabular">· {{ log.changed_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+              <span class="timeline-time tabular">· {{ log.changed_at|ist('%d %b %Y, %I:%M %p') }}</span>
             </div>
             {% if log.note %}<div class="timeline-note">{{ log.note }}</div>{% endif %}
             <div class="timeline-actor">

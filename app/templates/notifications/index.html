@@ -60,7 +60,7 @@
         <button type="submit" class="notif-body-btn" title="{{ 'Open complaint' if n.complaint_id else 'Mark as read' }}">
           <div class="notif-title">{{ n.title }}</div>
           <div class="notif-msg">{{ n.message }}</div>
-          <div class="notif-time tabular">{{ n.created_at.strftime('%d %b %Y, %I:%M %p') }}</div>
+          <div class="notif-time tabular">{{ n.created_at|ist('%d %b %Y, %I:%M %p') }}</div>
         </button>
       </form>
       <div class="notif-action">

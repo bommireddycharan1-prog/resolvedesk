@@ -581,3 +581,67 @@ def test_webrtc_voice_video_call_signaling_and_cleanup(app, client):
         assert ComplaintCallIce.query.filter_by(call_id=call_id).count() == 0
         assert ComplaintComment.query.filter_by(complaint_id=cid).count() == 0
 
+
+def test_chat_ist_time_and_whatsapp_actions(app, client):
+    with app.app_context():
+        from app.models import ComplaintComment
+        _admin, stu, _outsider, fac, cse, cat = _seed_base()
+        c = Complaint(
+            reference_number="CMP-2026-WA1",
+            user_id=stu.user_id,
+            category_id=cat.category_id,
+            department_id=cse.department_id,
+            assigned_admin_id=fac.user_id,
+            title="AC cooling issue",
+            description="Room 204 AC not cooling.",
+            priority="Medium",
+            status="In Progress",
+        )
+        db.session.add(c)
+        db.session.flush()
+        # 16:51 UTC MUST display as 10:21 PM IST!
+        seed_msg = ComplaintComment(
+            complaint_id=c.complaint_id,
+            author_id=stu.user_id,
+            body="Please check Room 204",
+            created_at=datetime(2026, 12, 26, 16, 51, 0),
+        )
+        db.session.add(seed_msg)
+        db.session.commit()
+        cid, mid = c.complaint_id, seed_msg.comment_id
+
+    # Check IST formatting in chat API + Jinja filter on complaint details page
+    client.post("/login", data={"email": "approvedfac@sasi.ac.in", "password": "FacPass123"})
+    msgs = client.get(f"/complaints/{cid}/chat/messages").get_json()["messages"]
+    assert msgs[0]["time"] == "26 Dec, 10:21 PM"
+    assert msgs[0]["short_time"] == "10:21 PM"
+
+    # Faculty reacts 👍, pins, and replies to student's message
+    r1 = client.post(f"/complaints/{cid}/chat/messages/{mid}/react", json={"emoji": "👍"})
+    assert r1.status_code == 200
+    assert r1.get_json()["message"]["reactions"][0]["emoji"] == "👍"
+    assert r1.get_json()["message"]["reactions"][0]["count"] == 1
+
+    # Pin toggle ON
+    p1 = client.post(f"/complaints/{cid}/chat/messages/{mid}/pin")
+    assert p1.status_code == 200
+    assert p1.get_json()["message"]["is_pinned"] is True
+
+    # Faculty cannot delete student's message (403)
+    assert client.post(f"/complaints/{cid}/chat/messages/{mid}/delete").status_code == 403
+
+    # Faculty replies quoting student's message
+    rep = client.post(
+        f"/complaints/{cid}/chat/messages",
+        data={"body": "Sending technician shortly.", "reply_to_id": str(mid)},
+    )
+    assert rep.status_code == 201
+    rep_msg = rep.get_json()["message"]
+    assert rep_msg["reply_to"]["comment_id"] == mid
+    assert "Room 204" in rep_msg["reply_to"]["preview"]
+
+    # Faculty CAN delete their own reply
+    assert client.post(f"/complaints/{cid}/chat/messages/{rep_msg['comment_id']}/delete").status_code == 200
+    msgs_after = client.get(f"/complaints/{cid}/chat/messages").get_json()["messages"]
+    assert len(msgs_after) == 1
+

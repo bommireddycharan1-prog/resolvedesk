@@ -428,26 +428,86 @@ def _can_chat_in_complaint(complaint: Complaint, user: User) -> bool:
     )
 
 
+ALLOWED_CHAT_REACTIONS = ("👍", "❤️", "😂", "😮", "😢", "🙏")
+_IST_TZ = timezone(timedelta(hours=5, minutes=30))
+
+
+def _format_ist_dt(dt: datetime | None, fmt: str) -> str:
+    if dt is None:
+        return ""
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(_IST_TZ).strftime(fmt)
+
+
+def _display_sender_name(complaint: Complaint, author_id: int, author_obj: User | None, viewer: User) -> str:
+    is_mine = author_id == viewer.user_id
+    is_student_msg = author_id == complaint.user_id
+    if complaint.is_anonymous and is_student_msg and not is_mine:
+        return "Anonymous Student"
+    if complaint.is_anonymous and is_student_msg and is_mine:
+        return "You (Anonymous)"
+    return "You" if is_mine else (author_obj.full_name if author_obj else "User")
+
+
 def _serialize_chat_message(msg: ComplaintComment, complaint: Complaint, viewer: User) -> dict:
     is_mine = msg.author_id == viewer.user_id
     is_student_msg = msg.author_id == complaint.user_id
-    if complaint.is_anonymous and is_student_msg and not is_mine:
-        sender_name = "Anonymous Student"
-        sender_role = "Student"
-    elif complaint.is_anonymous and is_student_msg and is_mine:
-        sender_name = "You (Anonymous)"
+    sender_name = _display_sender_name(complaint, msg.author_id, msg.author, viewer)
+    if complaint.is_anonymous and is_student_msg:
         sender_role = "Student"
     else:
-        sender_name = "You" if is_mine else (msg.author.full_name if msg.author else "User")
         sender_role = msg.author.role_label if msg.author else ""
     raw_body = msg.body or ""
     is_call_event = raw_body.startswith("__CALL__|")
+
+    # Reply quote metadata
+    reply_payload = None
+    if msg.reply_to is not None:
+        parent = msg.reply_to
+        p_body = parent.body or ""
+        if p_body.startswith("__CALL__|"):
+            parts = p_body.split("|")
+            preview = f"{'Video' if len(parts) > 1 and parts[1] == 'video' else 'Voice'} call"
+        elif p_body:
+            preview = p_body[:80] + ("..." if len(p_body) > 80 else "")
+        elif parent.image_key:
+            preview = "Photo"
+        else:
+            preview = "Message"
+        reply_payload = {
+            "comment_id": parent.comment_id,
+            "sender_name": _display_sender_name(complaint, parent.author_id, parent.author, viewer),
+            "preview": preview,
+        }
+
+    # Emoji reactions metadata
+    reactions_list = []
+    if msg.reactions_json:
+        try:
+            rmap = json.loads(msg.reactions_json)
+            if isinstance(rmap, dict):
+                for emoji, uids in rmap.items():
+                    if isinstance(uids, list) and uids:
+                        reactions_list.append(
+                            {
+                                "emoji": emoji,
+                                "count": len(uids),
+                                "mine": viewer.user_id in uids,
+                            }
+                        )
+        except ValueError:
+            pass
+
     return {
         "comment_id": msg.comment_id,
         "is_mine": is_mine,
         "is_call_event": is_call_event,
         "is_seen": bool(msg.seen_at),
-        "seen_at": msg.seen_at.strftime("%I:%M %p") if msg.seen_at else None,
+        "seen_at": _format_ist_dt(msg.seen_at, "%I:%M %p") if msg.seen_at else None,
+        "is_pinned": bool(msg.is_pinned),
+        "reply_to": reply_payload,
+        "reactions": reactions_list,
         "sender_name": sender_name,
         "sender_role": sender_role,
         "body": raw_body,
@@ -456,7 +516,8 @@ def _serialize_chat_message(msg: ComplaintComment, complaint: Complaint, viewer:
             if msg.image_key
             else None
         ),
-        "time": msg.created_at.strftime("%d %b, %I:%M %p") if msg.created_at else "",
+        "time": _format_ist_dt(msg.created_at, "%d %b, %I:%M %p"),
+        "short_time": _format_ist_dt(msg.created_at, "%I:%M %p"),
     }
 
 
@@ -486,7 +547,10 @@ def chat_messages(complaint_id: int):
                 db.session.commit()
 
         msgs = (
-            ComplaintComment.query.options(db.joinedload(ComplaintComment.author))
+            ComplaintComment.query.options(
+                db.joinedload(ComplaintComment.author),
+                db.joinedload(ComplaintComment.reply_to).joinedload(ComplaintComment.author),
+            )
             .filter_by(complaint_id=complaint.complaint_id)
             .order_by(ComplaintComment.created_at.asc(), ComplaintComment.comment_id.asc())
             .all()
@@ -517,16 +581,116 @@ def chat_messages(complaint_id: int):
             delete_complaint_attachment(image_key)
         return jsonify({"error": "Message must not exceed 2,000 characters."}), 400
 
+    reply_to_id = request.form.get("reply_to_id", type=int)
+    if reply_to_id:
+        valid_parent = ComplaintComment.query.filter_by(
+            comment_id=reply_to_id, complaint_id=complaint.complaint_id
+        ).first()
+        if valid_parent is None:
+            reply_to_id = None
+
     msg = ComplaintComment(
         complaint_id=complaint.complaint_id,
         author_id=current_user.user_id,
         body=body,
         image_key=image_key,
+        reply_to_id=reply_to_id,
     )
     db.session.add(msg)
     db.session.commit()
     notify_comment_added(complaint, current_user)
     return jsonify({"message": _serialize_chat_message(msg, complaint, current_user)}), 201
+
+
+@complaints_bp.route("/<int:complaint_id>/chat/messages/<int:comment_id>/react", methods=["POST"])
+@user_required
+def chat_react(complaint_id: int, comment_id: int):
+    """Toggle an emoji reaction on a chat message."""
+    complaint = db.session.get(Complaint, complaint_id)
+    if complaint is None:
+        abort(404)
+    if not _can_chat_in_complaint(complaint, current_user):
+        abort(403)
+    if complaint.status in ("Resolved", "Closed"):
+        return jsonify({"error": "Chat is closed."}), 400
+
+    msg = ComplaintComment.query.filter_by(
+        comment_id=comment_id, complaint_id=complaint.complaint_id
+    ).first_or_404()
+    data = request.get_json(silent=True) or {}
+    emoji = str(data.get("emoji", "")).strip()
+    if emoji not in ALLOWED_CHAT_REACTIONS:
+        return jsonify({"error": "Unsupported reaction."}), 400
+
+    rmap: dict[str, list[int]] = {}
+    if msg.reactions_json:
+        try:
+            loaded = json.loads(msg.reactions_json)
+            if isinstance(loaded, dict):
+                rmap = {k: list(v) for k, v in loaded.items() if isinstance(v, list)}
+        except ValueError:
+            rmap = {}
+
+    uid = current_user.user_id
+    users_for_emoji = rmap.get(emoji, [])
+    if uid in users_for_emoji:
+        users_for_emoji = [u for u in users_for_emoji if u != uid]
+    else:
+        users_for_emoji.append(uid)
+    if users_for_emoji:
+        rmap[emoji] = users_for_emoji
+    else:
+        rmap.pop(emoji, None)
+
+    msg.reactions_json = json.dumps(rmap, ensure_ascii=False) if rmap else None
+    db.session.commit()
+    return jsonify({"message": _serialize_chat_message(msg, complaint, current_user)})
+
+
+@complaints_bp.route("/<int:complaint_id>/chat/messages/<int:comment_id>/pin", methods=["POST"])
+@user_required
+def chat_pin(complaint_id: int, comment_id: int):
+    """Toggle pin status for a message in the chat."""
+    complaint = db.session.get(Complaint, complaint_id)
+    if complaint is None:
+        abort(404)
+    if not _can_chat_in_complaint(complaint, current_user):
+        abort(403)
+    if complaint.status in ("Resolved", "Closed"):
+        return jsonify({"error": "Chat is closed."}), 400
+
+    msg = ComplaintComment.query.filter_by(
+        comment_id=comment_id, complaint_id=complaint.complaint_id
+    ).first_or_404()
+    msg.is_pinned = not bool(msg.is_pinned)
+    db.session.commit()
+    return jsonify({"message": _serialize_chat_message(msg, complaint, current_user)})
+
+
+@complaints_bp.route("/<int:complaint_id>/chat/messages/<int:comment_id>/delete", methods=["POST"])
+@user_required
+def chat_delete(complaint_id: int, comment_id: int):
+    """Allow the author to delete their own chat message (and its image if any)."""
+    complaint = db.session.get(Complaint, complaint_id)
+    if complaint is None:
+        abort(404)
+    if not _can_chat_in_complaint(complaint, current_user):
+        abort(403)
+    if complaint.status in ("Resolved", "Closed"):
+        return jsonify({"error": "Chat is closed."}), 400
+
+    msg = ComplaintComment.query.filter_by(
+        comment_id=comment_id, complaint_id=complaint.complaint_id
+    ).first_or_404()
+    if msg.author_id != current_user.user_id:
+        return jsonify({"error": "You can only delete your own messages."}), 403
+
+    img_key = msg.image_key
+    db.session.delete(msg)
+    db.session.commit()
+    if img_key:
+        delete_complaint_attachment(img_key)
+    return jsonify({"ok": True, "deleted_id": comment_id})
 
 
 @complaints_bp.route("/<int:complaint_id>/chat/images/<int:comment_id>")

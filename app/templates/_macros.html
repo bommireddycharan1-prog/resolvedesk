@@ -192,8 +192,54 @@
       </div>
     </div>
 
+    <div class="chat-pin-banner" id="chatPinBanner" style="display:none;">
+      <button type="button" class="chat-pin-jump" id="chatPinJump">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>
+        <span id="chatPinText">Pinned message</span>
+      </button>
+      <button type="button" class="chat-pin-unpin" id="chatPinUnpin" aria-label="Unpin message" title="Unpin">&times;</button>
+    </div>
+
     <div class="chat-messages" id="chatMessages">
       <div class="chat-empty">Loading chat...</div>
+    </div>
+
+    <div class="chat-msg-menu" id="chatMsgMenu" style="display:none;" role="menu">
+      <div class="chat-react-bar" id="chatReactBar">
+        <button type="button" data-emoji="👍" aria-label="Thumbs up">👍</button>
+        <button type="button" data-emoji="❤️" aria-label="Heart">❤️</button>
+        <button type="button" data-emoji="😂" aria-label="Laugh">😂</button>
+        <button type="button" data-emoji="😮" aria-label="Surprised">😮</button>
+        <button type="button" data-emoji="😢" aria-label="Sad">😢</button>
+        <button type="button" data-emoji="🙏" aria-label="Thanks">🙏</button>
+      </div>
+      <div class="chat-menu-items">
+        <button type="button" id="chatMenuReply">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+          <span>Reply</span>
+        </button>
+        <button type="button" id="chatMenuCopy">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          <span>Copy</span>
+        </button>
+        <button type="button" id="chatMenuPin">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>
+          <span id="chatMenuPinLabel">Pin</span>
+        </button>
+        <button type="button" id="chatMenuDelete" class="is-danger" style="display:none;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+          <span>Delete</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="chat-reply-chip" id="chatReplyChip" style="display:none;">
+      <div class="chat-reply-chip-bar"></div>
+      <div class="chat-reply-chip-body">
+        <div class="chat-reply-chip-name" id="chatReplyName"></div>
+        <div class="chat-reply-chip-text" id="chatReplyText"></div>
+      </div>
+      <button type="button" id="chatReplyClear" aria-label="Cancel reply">&times;</button>
     </div>
 
     <div class="chat-img-chip" id="chatImgChip" style="display:none;">
@@ -228,6 +274,21 @@
     const maxBtn = document.getElementById("chatMaxBtn");
     const closeBtn = document.getElementById("chatCloseBtn");
     const listEl = document.getElementById("chatMessages");
+    const pinBanner = document.getElementById("chatPinBanner");
+    const pinJump = document.getElementById("chatPinJump");
+    const pinText = document.getElementById("chatPinText");
+    const pinUnpin = document.getElementById("chatPinUnpin");
+    const msgMenu = document.getElementById("chatMsgMenu");
+    const reactBar = document.getElementById("chatReactBar");
+    const menuReply = document.getElementById("chatMenuReply");
+    const menuCopy = document.getElementById("chatMenuCopy");
+    const menuPin = document.getElementById("chatMenuPin");
+    const menuPinLabel = document.getElementById("chatMenuPinLabel");
+    const menuDelete = document.getElementById("chatMenuDelete");
+    const replyChip = document.getElementById("chatReplyChip");
+    const replyNameEl = document.getElementById("chatReplyName");
+    const replyTextEl = document.getElementById("chatReplyText");
+    const replyClear = document.getElementById("chatReplyClear");
     const form = document.getElementById("chatComposerForm");
     const textInput = document.getElementById("chatTextInput");
     const imgInput = document.getElementById("chatImageInput");
@@ -238,6 +299,151 @@
 
     let pollTimer = null;
     let lastCount = -1;
+    let messagesById = {};
+    let activeMenuMsg = null;
+    let replyToId = null;
+    let pinnedMsgId = null;
+
+    function closeMsgMenu() {
+      msgMenu.style.display = "none";
+      activeMenuMsg = null;
+    }
+
+    function openMsgMenu(msg, anchorEl) {
+      if (!msg || msg.is_call_event) return;
+      activeMenuMsg = msg;
+      menuPinLabel.textContent = msg.is_pinned ? "Unpin" : "Pin";
+      menuDelete.style.display = msg.is_mine ? "flex" : "none";
+      menuCopy.style.display = msg.body ? "flex" : "none";
+
+      msgMenu.style.display = "block";
+      const drawerRect = drawer.getBoundingClientRect();
+      const rect = anchorEl.getBoundingClientRect();
+      const menuW = msgMenu.offsetWidth || 220;
+      const menuH = msgMenu.offsetHeight || 210;
+      let left = rect.left - drawerRect.left - (msg.is_mine ? menuW - rect.width : 0);
+      let top = rect.bottom - drawerRect.top + 4;
+      if (left < 8) left = 8;
+      if (left + menuW > drawerRect.width - 8) left = drawerRect.width - menuW - 8;
+      if (top + menuH > drawerRect.height - 56) {
+        top = Math.max(48, rect.top - drawerRect.top - menuH - 4);
+      }
+      msgMenu.style.left = left + "px";
+      msgMenu.style.top = top + "px";
+    }
+
+    function setReplyTarget(msg) {
+      if (!msg) {
+        replyToId = null;
+        replyChip.style.display = "none";
+        return;
+      }
+      replyToId = msg.comment_id;
+      replyNameEl.textContent = msg.sender_name || "Message";
+      replyTextEl.textContent = msg.body ? msg.body.slice(0, 80) : (msg.image_url ? "Photo" : "Message");
+      replyChip.style.display = "flex";
+      textInput.focus();
+    }
+
+    async function postChatAction(commentId, action, payload) {
+      try {
+        const res = await fetch(url + "/" + commentId + "/" + action, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": csrf },
+          body: JSON.stringify(payload || {}),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(function () { return {}; });
+          if (err.error) alert(err.error);
+          return;
+        }
+        loadMessages();
+      } catch (e) {}
+    }
+
+    reactBar.addEventListener("click", function (e) {
+      const btn = e.target.closest("button[data-emoji]");
+      if (!btn || !activeMenuMsg) return;
+      const cid = activeMenuMsg.comment_id;
+      closeMsgMenu();
+      postChatAction(cid, "react", { emoji: btn.dataset.emoji });
+    });
+
+    menuReply.addEventListener("click", function () {
+      const m = activeMenuMsg;
+      closeMsgMenu();
+      setReplyTarget(m);
+    });
+
+    menuCopy.addEventListener("click", function () {
+      const m = activeMenuMsg;
+      closeMsgMenu();
+      if (m && m.body && navigator.clipboard) {
+        navigator.clipboard.writeText(m.body).catch(function () {});
+      }
+    });
+
+    menuPin.addEventListener("click", function () {
+      const m = activeMenuMsg;
+      closeMsgMenu();
+      if (m) postChatAction(m.comment_id, "pin");
+    });
+
+    menuDelete.addEventListener("click", function () {
+      const m = activeMenuMsg;
+      closeMsgMenu();
+      if (m && confirm("Delete this message?")) {
+        postChatAction(m.comment_id, "delete");
+      }
+    });
+
+    replyClear.addEventListener("click", function () { setReplyTarget(null); });
+    pinUnpin.addEventListener("click", function () {
+      if (pinnedMsgId) postChatAction(pinnedMsgId, "pin");
+    });
+    pinJump.addEventListener("click", function () {
+      if (!pinnedMsgId) return;
+      const target = listEl.querySelector('[data-comment-id="' + pinnedMsgId + '"]');
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+        target.classList.add("is-flash");
+        setTimeout(function () { target.classList.remove("is-flash"); }, 1200);
+      }
+    });
+
+    document.addEventListener("click", function (e) {
+      if (msgMenu.style.display === "block" && !msgMenu.contains(e.target) && !e.target.closest(".chat-msg-more")) {
+        closeMsgMenu();
+      }
+    });
+
+    listEl.addEventListener("click", function (e) {
+      const moreBtn = e.target.closest(".chat-msg-more");
+      if (moreBtn) {
+        e.stopPropagation();
+        const mid = moreBtn.dataset.commentId;
+        const msg = messagesById[mid];
+        if (activeMenuMsg && activeMenuMsg.comment_id === Number(mid)) {
+          closeMsgMenu();
+        } else {
+          openMsgMenu(msg, moreBtn);
+        }
+        return;
+      }
+      const rChip = e.target.closest(".chat-react-chip");
+      if (rChip) {
+        postChatAction(rChip.dataset.commentId, "react", { emoji: rChip.dataset.emoji });
+      }
+    });
+
+    listEl.addEventListener("contextmenu", function (e) {
+      const row = e.target.closest(".chat-msg[data-comment-id]");
+      if (!row) return;
+      const msg = messagesById[row.dataset.commentId];
+      if (!msg || msg.is_call_event) return;
+      e.preventDefault();
+      openMsgMenu(msg, row.querySelector(".chat-msg-bubble") || row);
+    });
 
     function escapeHtml(s) {
       const d = document.createElement("div");
@@ -252,6 +458,21 @@
       } else {
         fabCount.style.display = "none";
       }
+      messagesById = {};
+      let latestPinned = null;
+      messages.forEach(function (m) {
+        messagesById[String(m.comment_id)] = m;
+        if (m.is_pinned && !m.is_call_event) latestPinned = m;
+      });
+      if (latestPinned) {
+        pinnedMsgId = latestPinned.comment_id;
+        pinText.textContent = (latestPinned.body || "Photo").slice(0, 64);
+        pinBanner.style.display = "flex";
+      } else {
+        pinnedMsgId = null;
+        pinBanner.style.display = "none";
+      }
+
       if (!messages.length) {
         listEl.innerHTML = '<div class="chat-empty">No messages yet. Start a direct conversation here — messages and photos are permanently deleted when the complaint is completed.</div>';
         lastCount = 0;
@@ -280,10 +501,19 @@
           );
         }
         const cls = m.is_mine ? "chat-msg is-mine" : "chat-msg";
+        const replyHtml = m.reply_to
+          ? '<div class="chat-quote-box"><div class="chat-quote-name">' + escapeHtml(m.reply_to.sender_name) + '</div><div class="chat-quote-text">' + escapeHtml(m.reply_to.preview) + '</div></div>'
+          : "";
         const imgHtml = m.image_url
           ? '<a href="' + escapeHtml(m.image_url) + '" target="_blank" rel="noopener" class="chat-msg-img-link"><img src="' + escapeHtml(m.image_url) + '" alt="Chat attachment" class="chat-msg-img"></a>'
           : "";
         const bodyHtml = m.body ? '<div class="chat-msg-text">' + escapeHtml(m.body) + "</div>" : "";
+        const pinIcon = m.is_pinned ? '<span class="chat-msg-pin-dot" title="Pinned">\ud83d\udccc</span>' : "";
+        const reactHtml = (Array.isArray(m.reactions) && m.reactions.length)
+          ? '<div class="chat-reactions">' + m.reactions.map(function (r) {
+              return '<button type="button" class="chat-react-chip' + (r.mine ? " is-mine" : "") + '" data-comment-id="' + m.comment_id + '" data-emoji="' + escapeHtml(r.emoji) + '">' + escapeHtml(r.emoji) + ' <span>' + r.count + '</span></button>';
+            }).join("") + '</div>'
+          : "";
         let receiptHtml = "";
         if (idx === lastMineIdx) {
           receiptHtml = m.is_seen
@@ -291,9 +521,17 @@
             : '<div class="chat-seen-receipt">Sent</div>';
         }
         return (
-          '<div class="' + cls + '">' +
-            '<div class="chat-msg-meta"><span>' + escapeHtml(m.sender_name) + '</span><span>' + escapeHtml(m.time) + "</span></div>" +
-            '<div class="chat-msg-bubble">' + imgHtml + bodyHtml + "</div>" +
+          '<div class="' + cls + '" data-comment-id="' + m.comment_id + '">' +
+            '<div class="chat-msg-meta">' + pinIcon + '<span>' + escapeHtml(m.sender_name) + '</span><span>' + escapeHtml(m.time) + "</span></div>" +
+            '<div class="chat-msg-row">' +
+              '<div class="chat-msg-bubble">' +
+                replyHtml + imgHtml + bodyHtml +
+                '<button type="button" class="chat-msg-more" data-comment-id="' + m.comment_id + '" aria-label="Message actions" title="More">' +
+                  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>' +
+                '</button>' +
+              '</div>' +
+            '</div>' +
+            reactHtml +
             receiptHtml +
           "</div>"
         );
@@ -387,6 +625,7 @@
       fd.append("csrf_token", csrf);
       fd.append("body", body);
       if (file) fd.append("image", file);
+      if (replyToId) fd.append("reply_to_id", String(replyToId));
 
       sendBtn.disabled = true;
       try {
@@ -398,6 +637,7 @@
           textInput.value = "";
           imgInput.value = "";
           imgChip.style.display = "none";
+          setReplyTarget(null);
           await loadMessages();
         }
       } catch (err) {

@@ -18,7 +18,7 @@
     <span class="avatar" style="width:46px; height:46px; font-size:1rem;">{{ target_user.initials }}</span>
     <div>
       <h1>{{ target_user.full_name }}</h1>
-      <p>{{ target_user.email }} · Joined {{ target_user.created_at.strftime('%d %b %Y') }}</p>
+      <p>{{ target_user.email }} · Joined {{ target_user.created_at|ist('%d %b %Y') }}</p>
     </div>
   </div>
   {% if target_user.user_id != current_user.user_id %}
@@ -74,7 +74,7 @@
             <td>{{ c.category.category_name if c.category else '—' }}</td>
             <td>{{ priority_tag(c.priority) }}</td>
             <td>{{ status_badge(c.status) }}</td>
-            <td class="tabular" style="font-size:0.8125rem; white-space:nowrap;">{{ c.created_at.strftime('%d %b %Y') }}</td>
+            <td class="tabular" style="font-size:0.8125rem; white-space:nowrap;">{{ c.created_at|ist('%d %b %Y') }}</td>
           </tr>
           {% endfor %}
         </tbody>
@@ -108,7 +108,7 @@
             {% if target_user.email_verified %}
               <span class="badge badge-verified"><span class="badge-dot"></span>Verified</span>
               {% if target_user.email_verified_at %}
-                <span class="table-sub tabular" style="margin-top:4px;">{{ target_user.email_verified_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+                <span class="table-sub tabular" style="margin-top:4px;">{{ target_user.email_verified_at|ist('%d %b %Y, %I:%M %p') }}</span>
               {% endif %}
             {% else %}
               <span class="badge badge-unverified"><span class="badge-dot"></span>Pending Verification</span>
@@ -139,7 +139,7 @@
         {% endif %}
         <div class="meta-item">
           <span class="meta-label">Registered On</span>
-          <span class="meta-value tabular">{{ target_user.created_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+          <span class="meta-value tabular">{{ target_user.created_at|ist('%d %b %Y, %I:%M %p') }}</span>
         </div>
       </div>
     </div>

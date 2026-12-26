@@ -100,7 +100,7 @@
       <div class="panel-header">
         <h2 class="panel-title">Resolution Details</h2>
         {% if complaint.resolved_at %}
-          <span class="table-sub tabular">Resolved {{ complaint.resolved_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+          <span class="table-sub tabular">Resolved {{ complaint.resolved_at|ist('%d %b %Y, %I:%M %p') }}</span>
         {% endif %}
       </div>
       <div class="panel-body">
@@ -179,7 +179,7 @@
               {% if log.previous_status %}
                 <span class="timeline-time">from {{ log.previous_status }}</span>
               {% endif %}
-              <span class="timeline-time tabular">· {{ log.changed_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+              <span class="timeline-time tabular">· {{ log.changed_at|ist('%d %b %Y, %I:%M %p') }}</span>
             </div>
             {% if log.note %}<div class="timeline-note">{{ log.note }}</div>{% endif %}
             <div class="timeline-actor">Updated by {{ log.actor.full_name if log.actor else 'System' }}{% if log.actor and log.actor.is_admin %} (Admin){% endif %}</div>
@@ -260,11 +260,11 @@
         {% endif %}
         <div class="meta-item">
           <span class="meta-label">Submitted On</span>
-          <span class="meta-value tabular">{{ complaint.created_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+          <span class="meta-value tabular">{{ complaint.created_at|ist('%d %b %Y, %I:%M %p') }}</span>
         </div>
         <div class="meta-item">
           <span class="meta-label">Last Updated</span>
-          <span class="meta-value tabular">{{ complaint.updated_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+          <span class="meta-value tabular">{{ complaint.updated_at|ist('%d %b %Y, %I:%M %p') }}</span>
         </div>
       </div>
     </div>

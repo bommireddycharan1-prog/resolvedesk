@@ -3,7 +3,18 @@
 import getpass
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def to_ist(dt: datetime | None) -> datetime | None:
+    """Convert a naive UTC or aware datetime to Indian Standard Time (UTC+05:30)."""
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(IST)
 import click
 from flask import Flask, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, logout_user
@@ -92,6 +103,11 @@ def create_app(config_name: str | None = None) -> Flask:
         response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         return response
+
+    @app.template_filter("ist")
+    def format_ist(dt, fmt="%d %b %Y, %I:%M %p"):
+        local_dt = to_ist(dt)
+        return local_dt.strftime(fmt) if local_dt else ""
 
     # Global template helpers
     @app.context_processor

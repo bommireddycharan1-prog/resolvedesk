@@ -116,7 +116,7 @@
             </td>
             <td>{{ priority_tag(c.priority) }}</td>
             <td>{{ status_badge(c.status) }}</td>
-            <td class="tabular text-right" style="font-size:0.8125rem; color:var(--text-muted); white-space:nowrap;">{{ c.updated_at.strftime('%d %b %Y') }}</td>
+            <td class="tabular text-right" style="font-size:0.8125rem; color:var(--text-muted); white-space:nowrap;">{{ c.updated_at|ist('%d %b %Y') }}</td>
           </tr>
           {% endfor %}
         </tbody>

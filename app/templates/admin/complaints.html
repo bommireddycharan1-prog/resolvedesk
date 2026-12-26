@@ -107,7 +107,7 @@
           </td>
           <td>{{ priority_tag(c.priority) }}</td>
           <td>{{ status_badge(c.status) }}</td>
-          <td class="tabular" style="font-size:0.78125rem; white-space:nowrap;">{{ c.created_at.strftime('%d %b %Y') }}</td>
+          <td class="tabular" style="font-size:0.78125rem; white-space:nowrap;">{{ c.created_at|ist('%d %b %Y') }}</td>
           <td class="text-right">
             <a href="{{ url_for('admin.complaint_detail', complaint_id=c.complaint_id) }}" class="btn btn-secondary btn-sm">Open</a>
           </td>
