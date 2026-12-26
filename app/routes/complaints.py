@@ -919,8 +919,8 @@ def call_start(complaint_id: int):
     data = request.get_json(silent=True) or {}
     call_type = str(data.get("call_type", "audio")).strip().lower()
     offer_sdp = str(data.get("offer_sdp", "")).strip()
-    if call_type not in ("audio", "video"):
-        return jsonify({"error": "Invalid call type."}), 400
+    if call_type != "audio":
+        return jsonify({"error": "Only voice calls are supported."}), 400
     if not offer_sdp:
         return jsonify({"error": "Missing WebRTC offer."}), 400
 

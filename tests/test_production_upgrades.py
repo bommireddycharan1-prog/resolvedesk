@@ -526,11 +526,15 @@ def test_webrtc_voice_video_call_signaling_and_cleanup(app, client):
     assert client.get(f"/complaints/{cid}/call/status").status_code == 403
     client.post("/logout")
 
-    # Student starts a video call
+    # Student starts a voice call (video call is rejected with 400)
     client.post("/login", data={"email": "upgstu@sasi.ac.in", "password": "StuPass123"})
+    assert client.post(
+        f"/complaints/{cid}/call/start",
+        json={"call_type": "video", "offer_sdp": '{"type":"offer","sdp":"x"}'},
+    ).status_code == 400
     start_res = client.post(
         f"/complaints/{cid}/call/start",
-        json={"call_type": "video", "offer_sdp": '{"type":"offer","sdp":"fake-offer"}'},
+        json={"call_type": "audio", "offer_sdp": '{"type":"offer","sdp":"fake-offer"}'},
     )
     assert start_res.status_code == 201
     call_id = start_res.get_json()["call_id"]
@@ -544,7 +548,7 @@ def test_webrtc_voice_video_call_signaling_and_cleanup(app, client):
     client.post("/login", data={"email": "approvedfac@sasi.ac.in", "password": "FacPass123"})
     fac_poll = client.get(f"/complaints/{cid}/call/status").get_json()
     assert fac_poll["call"]["call_id"] == call_id
-    assert fac_poll["call"]["call_type"] == "video"
+    assert fac_poll["call"]["call_type"] == "audio"
     assert fac_poll["call"]["status"] == "ringing"
     assert fac_poll["call"]["caller_name"] == "Anonymous Student"
     assert '"fake-offer"' in fac_poll["call"]["offer_sdp"]
@@ -583,7 +587,7 @@ def test_webrtc_voice_video_call_signaling_and_cleanup(app, client):
     client.post("/login", data={"email": "approvedfac@sasi.ac.in", "password": "FacPass123"})
     fac_msgs = client.get(f"/complaints/{cid}/chat/messages?mark_seen=1").get_json()["messages"]
     assert any(m["body"] == "Can you hear me?" and m["is_seen"] is True for m in fac_msgs)
-    assert any(m["is_call_event"] and m["body"].startswith("__CALL__|video|") for m in fac_msgs)
+    assert any(m["is_call_event"] and m["body"].startswith("__CALL__|audio|") for m in fac_msgs)
 
     # Faculty resolves complaint -> all call sessions, ICE rows & chat/call bubbles are permanently purged
     client.post(
