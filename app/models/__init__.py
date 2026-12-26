@@ -11,6 +11,7 @@ from app.models.pending_registration import PendingRegistration
 from app.models.email_otp import EmailOtpToken
 from app.models.complaint_recipient import ComplaintRecipient
 from app.models.complaint_comment import ComplaintComment
+from app.models.complaint_call import ComplaintCallSession, ComplaintCallIce
 from app.models.notification import Notification
 
 __all__ = [
@@ -27,6 +28,8 @@ __all__ = [
     "EmailOtpToken",
     "ComplaintRecipient",
     "ComplaintComment",
+    "ComplaintCallSession",
+    "ComplaintCallIce",
     "Notification",
     "PRIORITIES",
     "STATUSES",

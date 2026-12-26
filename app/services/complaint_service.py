@@ -406,18 +406,30 @@ def update_complaint_status(
 
 
 def purge_complaint_chat(complaint_id: int) -> int:
-    """Permanently delete all chat messages and chat images for a completed complaint."""
-    from app.models import ComplaintComment
+    """Permanently delete all chat messages, chat images, and call sessions for a completed complaint."""
+    from app.models import ComplaintComment, ComplaintCallSession, ComplaintCallIce
     from app.services.storage_service import delete_complaint_attachment
 
     rows = ComplaintComment.query.filter_by(complaint_id=complaint_id).all()
-    if not rows:
-        return 0
     image_keys = [r.image_key for r in rows if r.image_key]
     deleted = ComplaintComment.query.filter_by(complaint_id=complaint_id).delete(
         synchronize_session=False
     )
-    db.session.commit()
+
+    call_ids = [
+        c.call_id
+        for c in ComplaintCallSession.query.filter_by(complaint_id=complaint_id).all()
+    ]
+    if call_ids:
+        ComplaintCallIce.query.filter(ComplaintCallIce.call_id.in_(call_ids)).delete(
+            synchronize_session=False
+        )
+        ComplaintCallSession.query.filter(
+            ComplaintCallSession.call_id.in_(call_ids)
+        ).delete(synchronize_session=False)
+
+    if deleted or call_ids:
+        db.session.commit()
     for key in image_keys:
         delete_complaint_attachment(key)
     return int(deleted)

@@ -97,6 +97,10 @@
 {% if complaint.status not in ('Resolved', 'Closed') and (complaint.user_id == current_user.user_id or current_user.is_faculty) %}
 <div class="chat-widget" id="complaintChatWidget"
      data-messages-url="{{ url_for('complaints.chat_messages', complaint_id=complaint.complaint_id) }}"
+     data-call-status-url="{{ url_for('complaints.call_status', complaint_id=complaint.complaint_id) }}"
+     data-call-start-url="{{ url_for('complaints.call_start', complaint_id=complaint.complaint_id) }}"
+     data-call-base-url="/complaints/{{ complaint.complaint_id }}/call"
+     data-anon-warn="{{ '1' if (complaint.is_anonymous and current_user.user_id == complaint.user_id) else '0' }}"
      data-csrf="{{ csrf_token() }}">
   <button type="button" class="chat-fab" id="chatFabBtn" aria-label="Open direct chat with {{ 'student' if current_user.is_faculty else 'faculty' }}" title="Direct Chat">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -121,10 +125,59 @@
           {% endif %}
         </div>
       </div>
-      <button type="button" class="chat-close-btn" id="chatCloseBtn" aria-label="Close chat">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-      </button>
+      <div class="chat-head-actions">
+        <button type="button" class="chat-call-btn" id="chatVoiceCallBtn" title="Voice call" aria-label="Start voice call">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+        </button>
+        <button type="button" class="chat-call-btn" id="chatVideoCallBtn" title="Video call" aria-label="Start video call">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+        </button>
+        <button type="button" class="chat-close-btn" id="chatCloseBtn" aria-label="Close chat">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
     </header>
+
+    <div class="call-incoming-banner" id="callIncomingBanner" style="display:none;">
+      <div class="call-incoming-info">
+        <span class="call-incoming-dot"></span>
+        <div>
+          <div class="call-incoming-title" id="callIncomingTitle">Incoming call</div>
+          <div class="call-incoming-sub" id="callIncomingSub">Voice call</div>
+        </div>
+      </div>
+      <div class="call-incoming-actions">
+        <button type="button" class="call-btn-accept" id="callAcceptBtn">Accept</button>
+        <button type="button" class="call-btn-decline" id="callDeclineBtn">Decline</button>
+      </div>
+    </div>
+
+    <div class="call-stage" id="callStage" style="display:none;">
+      <div class="call-media-box" id="callMediaBox">
+        <video id="callRemoteVideo" autoplay playsinline></video>
+        <video id="callLocalVideo" autoplay playsinline muted></video>
+        <div class="call-audio-badge" id="callAudioBadge">
+          <div class="call-audio-pulse">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          </div>
+          <div class="call-stage-status" id="callStatusText">Connecting...</div>
+        </div>
+      </div>
+      <div class="call-controls">
+        <button type="button" class="call-ctrl-btn" id="callMuteBtn" title="Mute / Unmute">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+          <span id="callMuteLabel">Mute</span>
+        </button>
+        <button type="button" class="call-ctrl-btn" id="callCamBtn" title="Toggle camera" style="display:none;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+          <span id="callCamLabel">Camera</span>
+        </button>
+        <button type="button" class="call-ctrl-btn call-ctrl-end" id="callEndBtn" title="End call">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="23" y1="1" x2="1" y2="23"/></svg>
+          <span>End</span>
+        </button>
+      </div>
+    </div>
 
     <div class="chat-messages" id="chatMessages">
       <div class="chat-empty">Loading chat...</div>
@@ -289,6 +342,402 @@
         textInput.focus();
       }
     });
+
+    /* ── WebRTC Voice & Video Call Signaling ─────────────────────── */
+    const callStatusUrl = widget.dataset.callStatusUrl;
+    const callStartUrl = widget.dataset.callStartUrl;
+    const callBaseUrl = widget.dataset.callBaseUrl;
+    const anonWarn = widget.dataset.anonWarn === "1";
+
+    const voiceBtn = document.getElementById("chatVoiceCallBtn");
+    const videoBtn = document.getElementById("chatVideoCallBtn");
+    const incomingBanner = document.getElementById("callIncomingBanner");
+    const incomingTitle = document.getElementById("callIncomingTitle");
+    const incomingSub = document.getElementById("callIncomingSub");
+    const acceptBtn = document.getElementById("callAcceptBtn");
+    const declineBtn = document.getElementById("callDeclineBtn");
+
+    const callStage = document.getElementById("callStage");
+    const callMediaBox = document.getElementById("callMediaBox");
+    const remoteVideo = document.getElementById("callRemoteVideo");
+    const localVideo = document.getElementById("callLocalVideo");
+    const audioBadge = document.getElementById("callAudioBadge");
+    const callStatusText = document.getElementById("callStatusText");
+    const muteBtn = document.getElementById("callMuteBtn");
+    const muteLabel = document.getElementById("callMuteLabel");
+    const camBtn = document.getElementById("callCamBtn");
+    const camLabel = document.getElementById("callCamLabel");
+    const endBtn = document.getElementById("callEndBtn");
+
+    let iceServers = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
+    let pc = null;
+    let localStream = null;
+    let activeCallId = null;
+    let activeCallType = "audio";
+    let isCallerRole = false;
+    let answerApplied = false;
+    let afterIceId = 0;
+    let pendingLocalIce = [];
+    let incomingOffer = null;
+    let callTimerInt = null;
+    let callSeconds = 0;
+    let callPollTimer = null;
+    let isMuted = false;
+    let isCamOff = false;
+
+    function fmtCallTime(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, "0");
+      const s = String(sec % 60).padStart(2, "0");
+      return m + ":" + s;
+    }
+
+    function startCallClock() {
+      stopCallClock();
+      callSeconds = 0;
+      callStatusText.textContent = "Connected \u00b7 00:00";
+      callTimerInt = setInterval(function () {
+        callSeconds += 1;
+        callStatusText.textContent = "Connected \u00b7 " + fmtCallTime(callSeconds);
+      }, 1000);
+    }
+
+    function stopCallClock() {
+      if (callTimerInt) {
+        clearInterval(callTimerInt);
+        callTimerInt = null;
+      }
+    }
+
+    function scheduleCallPoll(ms) {
+      if (callPollTimer) clearTimeout(callPollTimer);
+      callPollTimer = setTimeout(pollCallStatus, ms);
+    }
+
+    function resetCallState(statusMsg) {
+      stopCallClock();
+      if (localStream) {
+        localStream.getTracks().forEach(function (t) { t.stop(); });
+        localStream = null;
+      }
+      if (pc) {
+        try { pc.close(); } catch (e) {}
+        pc = null;
+      }
+      remoteVideo.srcObject = null;
+      localVideo.srcObject = null;
+      activeCallId = null;
+      isCallerRole = false;
+      answerApplied = false;
+      afterIceId = 0;
+      pendingLocalIce = [];
+      incomingOffer = null;
+      isMuted = false;
+      isCamOff = false;
+      muteLabel.textContent = "Mute";
+      camLabel.textContent = "Camera";
+      muteBtn.classList.remove("is-off");
+      camBtn.classList.remove("is-off");
+      incomingBanner.style.display = "none";
+      if (statusMsg) {
+        callStatusText.textContent = statusMsg;
+        setTimeout(function () {
+          if (!activeCallId) callStage.style.display = "none";
+        }, 1600);
+      } else {
+        callStage.style.display = "none";
+      }
+      scheduleCallPoll(4000);
+    }
+
+    async function sendIceCandidate(callId, cand) {
+      try {
+        await fetch(callBaseUrl + "/" + callId + "/ice", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": csrf },
+          body: JSON.stringify({ candidate: cand }),
+        });
+      } catch (e) {}
+    }
+
+    function createPeerConnection(callType) {
+      const conn = new RTCPeerConnection({ iceServers: iceServers });
+      if (localStream) {
+        localStream.getTracks().forEach(function (track) {
+          conn.addTrack(track, localStream);
+        });
+      }
+      conn.ontrack = function (ev) {
+        if (ev.streams && ev.streams[0]) {
+          remoteVideo.srcObject = ev.streams[0];
+        }
+      };
+      conn.onicecandidate = function (ev) {
+        if (!ev.candidate) return;
+        const candJson = ev.candidate.toJSON ? ev.candidate.toJSON() : ev.candidate;
+        if (activeCallId) {
+          sendIceCandidate(activeCallId, candJson);
+        } else {
+          pendingLocalIce.push(candJson);
+        }
+      };
+      conn.onconnectionstatechange = function () {
+        if (conn.connectionState === "connected") {
+          if (!callTimerInt) startCallClock();
+          if (callType === "video") {
+            audioBadge.style.display = "none";
+          }
+        } else if (conn.connectionState === "failed" || conn.connectionState === "disconnected") {
+          endCurrentCall("ended", "Connection lost");
+        }
+      };
+      return conn;
+    }
+
+    function showCallStage(callType, initialStatus) {
+      activeCallType = callType;
+      callStage.style.display = "block";
+      callMediaBox.classList.toggle("is-video", callType === "video");
+      remoteVideo.style.display = callType === "video" ? "block" : "none";
+      localVideo.style.display = callType === "video" ? "block" : "none";
+      audioBadge.style.display = "flex";
+      camBtn.style.display = callType === "video" ? "inline-flex" : "none";
+      callStatusText.textContent = initialStatus;
+    }
+
+    async function startCall(callType) {
+      if (activeCallId) return;
+      if (anonWarn && !confirm("This complaint is anonymous. Joining a live voice or video call may reveal your voice or face to the faculty member. Continue?")) {
+        return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        alert("Voice/video calls require a modern browser over HTTPS.");
+        return;
+      }
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+          video: callType === "video",
+        });
+      } catch (err) {
+        alert("Could not access microphone" + (callType === "video" ? " or camera" : "") + ". Please allow permissions.");
+        return;
+      }
+
+      if (callType === "video") {
+        localVideo.srcObject = localStream;
+      }
+      showCallStage(callType, "Calling...");
+      isCallerRole = true;
+      answerApplied = false;
+      afterIceId = 0;
+      pendingLocalIce = [];
+
+      pc = createPeerConnection(callType);
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+
+      try {
+        const res = await fetch(callStartUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": csrf },
+          body: JSON.stringify({ call_type: callType, offer_sdp: JSON.stringify(offer) }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          alert(data.error || "Unable to start call.");
+          resetCallState();
+          return;
+        }
+        activeCallId = data.call_id;
+        callStatusText.textContent = "Ringing...";
+        for (const c of pendingLocalIce) {
+          await sendIceCandidate(activeCallId, c);
+        }
+        pendingLocalIce = [];
+        scheduleCallPoll(1000);
+      } catch (err) {
+        alert("Network error starting call.");
+        resetCallState();
+      }
+    }
+
+    async function acceptIncomingCall() {
+      if (!incomingOffer) return;
+      if (anonWarn && !confirm("This complaint is anonymous. Joining a live voice or video call may reveal your voice or face to the faculty member. Continue?")) {
+        return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        alert("Voice/video calls require a modern browser over HTTPS.");
+        return;
+      }
+      const callId = incomingOffer.call_id;
+      const callType = incomingOffer.call_type;
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+          video: callType === "video",
+        });
+      } catch (err) {
+        alert("Could not access microphone" + (callType === "video" ? " or camera" : "") + ". Please allow permissions.");
+        return;
+      }
+
+      incomingBanner.style.display = "none";
+      if (callType === "video") {
+        localVideo.srcObject = localStream;
+      }
+      showCallStage(callType, "Connecting...");
+      activeCallId = callId;
+      isCallerRole = false;
+      answerApplied = true;
+
+      pc = createPeerConnection(callType);
+      await pc.setRemoteDescription(new RTCSessionDescription(JSON.parse(incomingOffer.offer_sdp)));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+
+      try {
+        const res = await fetch(callBaseUrl + "/" + callId + "/answer", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": csrf },
+          body: JSON.stringify({ answer_sdp: JSON.stringify(answer) }),
+        });
+        if (!res.ok) {
+          resetCallState("Call unavailable");
+          return;
+        }
+        for (const c of pendingLocalIce) {
+          await sendIceCandidate(activeCallId, c);
+        }
+        pendingLocalIce = [];
+        startCallClock();
+        if (callType === "video") audioBadge.style.display = "none";
+        scheduleCallPoll(1000);
+      } catch (err) {
+        resetCallState("Failed to connect");
+      }
+    }
+
+    async function endCurrentCall(reason, msg) {
+      const targetId = activeCallId || (incomingOffer ? incomingOffer.call_id : null);
+      if (targetId) {
+        try {
+          await fetch(callBaseUrl + "/" + targetId + "/end", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-CSRFToken": csrf },
+            body: JSON.stringify({ reason: reason || "ended" }),
+          });
+        } catch (e) {}
+      }
+      resetCallState(msg || "Call ended");
+    }
+
+    async function pollCallStatus() {
+      try {
+        const qs = new URLSearchParams();
+        if (activeCallId) {
+          qs.set("last_call_id", String(activeCallId));
+          qs.set("after_ice_id", String(afterIceId));
+        }
+        const res = await fetch(callStatusUrl + "?" + qs.toString(), { credentials: "same-origin" });
+        if (!res.ok) {
+          scheduleCallPoll(4000);
+          return;
+        }
+        const data = await res.json();
+        if (Array.isArray(data.ice_servers) && data.ice_servers.length) {
+          iceServers = data.ice_servers;
+        }
+        if (data.is_completed) {
+          if (activeCallId) resetCallState("Complaint closed");
+          return;
+        }
+
+        const c = data.call;
+        if (!c) {
+          if (activeCallId) {
+            const st = data.last_call_status === "declined" ? "Call declined" : (data.last_call_status === "missed" ? "No answer" : "Call ended");
+            resetCallState(st);
+            return;
+          }
+          if (incomingOffer) {
+            incomingOffer = null;
+            incomingBanner.style.display = "none";
+          }
+          scheduleCallPoll(4000);
+          return;
+        }
+
+        if (!activeCallId && !c.is_caller && c.status === "ringing") {
+          incomingOffer = c;
+          incomingTitle.textContent = c.caller_name || "Incoming call";
+          incomingSub.textContent = c.call_type === "video" ? "Incoming video call" : "Incoming voice call";
+          incomingBanner.style.display = "flex";
+          if (!drawer.classList.contains("is-open")) {
+            openDrawer();
+          }
+          scheduleCallPoll(1500);
+          return;
+        }
+
+        if (activeCallId && c.call_id === activeCallId) {
+          if (isCallerRole && !answerApplied && c.answer_sdp && pc) {
+            answerApplied = true;
+            await pc.setRemoteDescription(new RTCSessionDescription(JSON.parse(c.answer_sdp)));
+            startCallClock();
+            if (activeCallType === "video") audioBadge.style.display = "none";
+          }
+          if (Array.isArray(c.candidates) && pc) {
+            for (const cand of c.candidates) {
+              try {
+                await pc.addIceCandidate(new RTCIceCandidate(cand));
+              } catch (e) {}
+            }
+          }
+          if (typeof c.last_ice_id === "number") {
+            afterIceId = Math.max(afterIceId, c.last_ice_id);
+          }
+          scheduleCallPoll(c.status === "ringing" ? 1000 : 1500);
+          return;
+        }
+      } catch (e) {}
+      scheduleCallPoll(activeCallId ? 1500 : 4000);
+    }
+
+    voiceBtn.addEventListener("click", function () { startCall("audio"); });
+    videoBtn.addEventListener("click", function () { startCall("video"); });
+    acceptBtn.addEventListener("click", acceptIncomingCall);
+    declineBtn.addEventListener("click", function () { endCurrentCall("declined"); });
+    endBtn.addEventListener("click", function () { endCurrentCall("ended", "Call ended"); });
+
+    muteBtn.addEventListener("click", function () {
+      if (!localStream) return;
+      isMuted = !isMuted;
+      localStream.getAudioTracks().forEach(function (t) { t.enabled = !isMuted; });
+      muteLabel.textContent = isMuted ? "Unmute" : "Mute";
+      muteBtn.classList.toggle("is-off", isMuted);
+    });
+
+    camBtn.addEventListener("click", function () {
+      if (!localStream) return;
+      isCamOff = !isCamOff;
+      localStream.getVideoTracks().forEach(function (t) { t.enabled = !isCamOff; });
+      camLabel.textContent = isCamOff ? "Cam Off" : "Camera";
+      camBtn.classList.toggle("is-off", isCamOff);
+    });
+
+    window.addEventListener("pagehide", function () {
+      if (activeCallId) {
+        fetch(callBaseUrl + "/" + activeCallId + "/end", {
+          method: "POST",
+          keepalive: true,
+          headers: { "Content-Type": "application/json", "X-CSRFToken": csrf },
+          body: JSON.stringify({ reason: "ended" }),
+        });
+      }
+    });
+
+    pollCallStatus();
   })();
 </script>
 {% endif %}

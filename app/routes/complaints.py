@@ -2,6 +2,10 @@
 list, filter, track details, safe delete, and live department faculty API.
 """
 
+import json
+import os
+from datetime import datetime, timedelta, timezone
+
 from flask import (
     Blueprint,
     Response,
@@ -19,6 +23,8 @@ from app.extensions import db
 from app.models import (
     Category,
     Complaint,
+    ComplaintCallIce,
+    ComplaintCallSession,
     ComplaintComment,
     ComplaintRecipient,
     Department,
@@ -529,6 +535,268 @@ def chat_image(complaint_id: int, comment_id: int):
         mimetype=content_type,
         headers={"Cache-Control": "private, max-age=300"},
     )
+
+
+def _utcnow_naive() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _get_ice_servers() -> list[dict]:
+    servers: list[dict] = [
+        {"urls": ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"]}
+    ]
+    turn_url = os.environ.get("TURN_URL", "").strip()
+    if turn_url:
+        entry: dict = {"urls": [u.strip() for u in turn_url.split(",") if u.strip()]}
+        turn_user = os.environ.get("TURN_USERNAME", "").strip()
+        turn_cred = os.environ.get("TURN_CREDENTIAL", "").strip()
+        if turn_user:
+            entry["username"] = turn_user
+        if turn_cred:
+            entry["credential"] = turn_cred
+        servers.append(entry)
+    return servers
+
+
+def _expire_stale_calls(complaint_id: int) -> None:
+    cutoff = _utcnow_naive() - timedelta(seconds=60)
+    stale = ComplaintCallSession.query.filter(
+        ComplaintCallSession.complaint_id == complaint_id,
+        ComplaintCallSession.status == "ringing",
+        ComplaintCallSession.started_at < cutoff,
+    ).all()
+    if stale:
+        now = _utcnow_naive()
+        for row in stale:
+            row.status = "missed"
+            row.ended_at = now
+        db.session.commit()
+
+
+def _masked_caller_name(complaint: Complaint, caller: User, viewer: User) -> str:
+    if complaint.is_anonymous and viewer.is_faculty and caller.is_student:
+        return "Anonymous Student"
+    return caller.full_name
+
+
+@complaints_bp.route("/<int:complaint_id>/call/status", methods=["GET"])
+@user_required
+def call_status(complaint_id: int):
+    """Poll active/ringing WebRTC call state & trickle ICE candidates."""
+    complaint = db.session.get(Complaint, complaint_id)
+    if complaint is None:
+        abort(404)
+    if not _can_chat_in_complaint(complaint, current_user):
+        abort(403)
+
+    is_completed = complaint.status in ("Resolved", "Closed")
+    if is_completed:
+        return jsonify({"is_completed": True, "call": None, "ice_servers": []})
+
+    _expire_stale_calls(complaint.complaint_id)
+
+    active_call = (
+        ComplaintCallSession.query.filter(
+            ComplaintCallSession.complaint_id == complaint.complaint_id,
+            ComplaintCallSession.status.in_(("ringing", "active")),
+        )
+        .order_by(ComplaintCallSession.call_id.desc())
+        .first()
+    )
+
+    last_call_id = request.args.get("last_call_id", type=int)
+    after_ice_id = request.args.get("after_ice_id", default=0, type=int) or 0
+
+    if active_call is None:
+        last_status = None
+        if last_call_id:
+            prev = ComplaintCallSession.query.filter_by(
+                call_id=last_call_id, complaint_id=complaint.complaint_id
+            ).first()
+            if prev:
+                last_status = prev.status
+        return jsonify(
+            {
+                "is_completed": False,
+                "call": None,
+                "last_call_status": last_status,
+                "ice_servers": _get_ice_servers(),
+            }
+        )
+
+    is_caller = active_call.caller_id == current_user.user_id
+    ice_rows = (
+        ComplaintCallIce.query.filter(
+            ComplaintCallIce.call_id == active_call.call_id,
+            ComplaintCallIce.sender_id != current_user.user_id,
+            ComplaintCallIce.ice_id > after_ice_id,
+        )
+        .order_by(ComplaintCallIce.ice_id.asc())
+        .all()
+    )
+
+    candidates = []
+    max_ice_id = after_ice_id
+    for row in ice_rows:
+        max_ice_id = max(max_ice_id, row.ice_id)
+        try:
+            candidates.append(json.loads(row.candidate_json))
+        except ValueError:
+            continue
+
+    return jsonify(
+        {
+            "is_completed": False,
+            "ice_servers": _get_ice_servers(),
+            "call": {
+                "call_id": active_call.call_id,
+                "call_type": active_call.call_type,
+                "status": active_call.status,
+                "is_caller": is_caller,
+                "caller_name": _masked_caller_name(
+                    complaint, active_call.caller, current_user
+                ),
+                "offer_sdp": None if is_caller else active_call.offer_sdp,
+                "answer_sdp": active_call.answer_sdp if is_caller else None,
+                "candidates": candidates,
+                "last_ice_id": max_ice_id,
+            },
+        }
+    )
+
+
+@complaints_bp.route("/<int:complaint_id>/call/start", methods=["POST"])
+@user_required
+def call_start(complaint_id: int):
+    """Initiate a Student <-> Faculty WebRTC voice or video call."""
+    complaint = db.session.get(Complaint, complaint_id)
+    if complaint is None:
+        abort(404)
+    if not _can_chat_in_complaint(complaint, current_user):
+        abort(403)
+    if complaint.status in ("Resolved", "Closed"):
+        return jsonify({"error": "Cannot start a call on a completed complaint."}), 400
+
+    data = request.get_json(silent=True) or {}
+    call_type = str(data.get("call_type", "audio")).strip().lower()
+    offer_sdp = str(data.get("offer_sdp", "")).strip()
+    if call_type not in ("audio", "video"):
+        return jsonify({"error": "Invalid call type."}), 400
+    if not offer_sdp:
+        return jsonify({"error": "Missing WebRTC offer."}), 400
+
+    _expire_stale_calls(complaint.complaint_id)
+
+    existing = ComplaintCallSession.query.filter(
+        ComplaintCallSession.complaint_id == complaint.complaint_id,
+        ComplaintCallSession.status.in_(("ringing", "active")),
+    ).all()
+    now = _utcnow_naive()
+    for row in existing:
+        if row.caller_id != current_user.user_id:
+            return jsonify({"error": "A call is already in progress."}), 409
+        row.status = "ended"
+        row.ended_at = now
+
+    session = ComplaintCallSession(
+        complaint_id=complaint.complaint_id,
+        caller_id=current_user.user_id,
+        call_type=call_type,
+        status="ringing",
+        offer_sdp=offer_sdp,
+        started_at=now,
+    )
+    db.session.add(session)
+    db.session.commit()
+    return jsonify({"call_id": session.call_id, "status": session.status}), 201
+
+
+@complaints_bp.route("/<int:complaint_id>/call/<int:call_id>/answer", methods=["POST"])
+@user_required
+def call_answer(complaint_id: int, call_id: int):
+    """Accept an incoming WebRTC call and store the SDP answer."""
+    complaint = db.session.get(Complaint, complaint_id)
+    if complaint is None:
+        abort(404)
+    if not _can_chat_in_complaint(complaint, current_user):
+        abort(403)
+
+    session = ComplaintCallSession.query.filter_by(
+        call_id=call_id, complaint_id=complaint.complaint_id
+    ).first_or_404()
+    if session.caller_id == current_user.user_id:
+        abort(403)
+    if session.status != "ringing":
+        return jsonify({"error": "Call is no longer ringing."}), 400
+
+    data = request.get_json(silent=True) or {}
+    answer_sdp = str(data.get("answer_sdp", "")).strip()
+    if not answer_sdp:
+        return jsonify({"error": "Missing WebRTC answer."}), 400
+
+    now = _utcnow_naive()
+    session.answer_sdp = answer_sdp
+    session.status = "active"
+    session.answered_at = now
+    db.session.commit()
+    return jsonify({"call_id": session.call_id, "status": session.status})
+
+
+@complaints_bp.route("/<int:complaint_id>/call/<int:call_id>/ice", methods=["POST"])
+@user_required
+def call_ice(complaint_id: int, call_id: int):
+    """Store a trickle ICE candidate for the peer to fetch."""
+    complaint = db.session.get(Complaint, complaint_id)
+    if complaint is None:
+        abort(404)
+    if not _can_chat_in_complaint(complaint, current_user):
+        abort(403)
+
+    session = ComplaintCallSession.query.filter_by(
+        call_id=call_id, complaint_id=complaint.complaint_id
+    ).first_or_404()
+    if session.status not in ("ringing", "active"):
+        return jsonify({"error": "Call has ended."}), 400
+
+    data = request.get_json(silent=True) or {}
+    candidate = data.get("candidate")
+    if not candidate:
+        return jsonify({"error": "Missing ICE candidate."}), 400
+
+    db.session.add(
+        ComplaintCallIce(
+            call_id=session.call_id,
+            sender_id=current_user.user_id,
+            candidate_json=json.dumps(candidate),
+        )
+    )
+    db.session.commit()
+    return jsonify({"ok": True}), 201
+
+
+@complaints_bp.route("/<int:complaint_id>/call/<int:call_id>/end", methods=["POST"])
+@user_required
+def call_end(complaint_id: int, call_id: int):
+    """End or decline a WebRTC call."""
+    complaint = db.session.get(Complaint, complaint_id)
+    if complaint is None:
+        abort(404)
+    if not _can_chat_in_complaint(complaint, current_user):
+        abort(403)
+
+    session = ComplaintCallSession.query.filter_by(
+        call_id=call_id, complaint_id=complaint.complaint_id
+    ).first_or_404()
+    data = request.get_json(silent=True) or {}
+    reason = str(data.get("reason", "ended")).strip().lower()
+    if reason not in ("ended", "declined"):
+        reason = "ended"
+
+    if session.status in ("ringing", "active"):
+        session.status = "declined" if (reason == "declined" and session.status == "ringing") else "ended"
+        session.ended_at = _utcnow_naive()
+        db.session.commit()
+    return jsonify({"call_id": session.call_id, "status": session.status})
 
 
 @complaints_bp.route("/<int:complaint_id>/comments", methods=["POST"])

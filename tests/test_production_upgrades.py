@@ -476,3 +476,95 @@ def test_notification_delete_one_multi_and_clear_all(app, client):
         assert Notification.query.filter_by(user_id=stu_id).count() == 0
         assert Notification.query.filter_by(notification_id=other_nid).count() == 1
 
+
+def test_webrtc_voice_video_call_signaling_and_cleanup(app, client):
+    with app.app_context():
+        _admin, stu, _outsider, fac, cse, cat = _seed_base()
+        c = Complaint(
+            reference_number="CMP-2026-CALL1",
+            user_id=stu.user_id,
+            category_id=cat.category_id,
+            department_id=cse.department_id,
+            assigned_admin_id=fac.user_id,
+            title="Lab Projector Audio Issue",
+            description="No HDMI audio in Lab 3.",
+            priority="High",
+            status="In Progress",
+            is_anonymous=True,
+        )
+        db.session.add(c)
+        db.session.commit()
+        cid = c.complaint_id
+
+    # Admin & outsider CANNOT access call signaling (403)
+    client.post("/login", data={"email": "upgadmin@sasi.ac.in", "password": "AdminPass1"})
+    assert client.get(f"/complaints/{cid}/call/status").status_code == 403
+    assert client.post(
+        f"/complaints/{cid}/call/start",
+        json={"call_type": "audio", "offer_sdp": '{"type":"offer","sdp":"x"}'},
+    ).status_code == 403
+    client.post("/logout")
+
+    client.post("/login", data={"email": "outsider@sasi.ac.in", "password": "OutPass123"})
+    assert client.get(f"/complaints/{cid}/call/status").status_code == 403
+    client.post("/logout")
+
+    # Student starts a video call
+    client.post("/login", data={"email": "upgstu@sasi.ac.in", "password": "StuPass123"})
+    start_res = client.post(
+        f"/complaints/{cid}/call/start",
+        json={"call_type": "video", "offer_sdp": '{"type":"offer","sdp":"fake-offer"}'},
+    )
+    assert start_res.status_code == 201
+    call_id = start_res.get_json()["call_id"]
+    assert client.post(
+        f"/complaints/{cid}/call/{call_id}/ice",
+        json={"candidate": {"candidate": "stu-ice-1", "sdpMid": "0"}},
+    ).status_code == 201
+    client.post("/logout")
+
+    # Faculty polls status -> sees masked "Anonymous Student" and offer_sdp, then answers
+    client.post("/login", data={"email": "approvedfac@sasi.ac.in", "password": "FacPass123"})
+    fac_poll = client.get(f"/complaints/{cid}/call/status").get_json()
+    assert fac_poll["call"]["call_id"] == call_id
+    assert fac_poll["call"]["call_type"] == "video"
+    assert fac_poll["call"]["status"] == "ringing"
+    assert fac_poll["call"]["caller_name"] == "Anonymous Student"
+    assert '"fake-offer"' in fac_poll["call"]["offer_sdp"]
+    assert len(fac_poll["call"]["candidates"]) == 1
+    assert fac_poll["call"]["candidates"][0]["candidate"] == "stu-ice-1"
+
+    ans_res = client.post(
+        f"/complaints/{cid}/call/{call_id}/answer",
+        json={"answer_sdp": '{"type":"answer","sdp":"fake-answer"}'},
+    )
+    assert ans_res.status_code == 200
+    assert ans_res.get_json()["status"] == "active"
+    assert client.post(
+        f"/complaints/{cid}/call/{call_id}/ice",
+        json={"candidate": {"candidate": "fac-ice-1", "sdpMid": "0"}},
+    ).status_code == 201
+    client.post("/logout")
+
+    # Student polls status -> receives answer_sdp and faculty ICE candidate
+    client.post("/login", data={"email": "upgstu@sasi.ac.in", "password": "StuPass123"})
+    stu_poll = client.get(f"/complaints/{cid}/call/status").get_json()
+    assert stu_poll["call"]["status"] == "active"
+    assert '"fake-answer"' in stu_poll["call"]["answer_sdp"]
+    assert len(stu_poll["call"]["candidates"]) == 1
+    assert stu_poll["call"]["candidates"][0]["candidate"] == "fac-ice-1"
+    client.post("/logout")
+
+    # Faculty resolves complaint -> all call sessions & ICE rows are permanently purged
+    client.post("/login", data={"email": "approvedfac@sasi.ac.in", "password": "FacPass123"})
+    client.post(
+        f"/faculty/complaints/{cid}/status",
+        data={"new_status": "Resolved", "resolution_notes": "HDMI cable replaced."},
+    )
+    client.post("/logout")
+
+    with app.app_context():
+        from app.models import ComplaintCallIce, ComplaintCallSession
+        assert ComplaintCallSession.query.filter_by(complaint_id=cid).count() == 0
+        assert ComplaintCallIce.query.filter_by(call_id=call_id).count() == 0
+
