@@ -142,6 +142,24 @@ def notify_comment_added(complaint, author: User) -> None:
             )
 
 
+def notify_incoming_call(complaint, caller: User) -> None:
+    """Send an instant In-App + Web Push alert for an incoming voice call (no email)."""
+    is_student_caller = caller.user_id == complaint.user_id
+    if is_student_caller:
+        target = complaint.assigned_admin
+        caller_label = "Anonymous Student" if complaint.is_anonymous else caller.full_name
+    else:
+        target = complaint.user
+        caller_label = caller.full_name
+    if target and target.user_id != caller.user_id:
+        _safe_create_notification(
+            user_id=target.user_id,
+            complaint_id=complaint.complaint_id,
+            title=f"Incoming voice call · {complaint.reference_number}",
+            message=f"{caller_label} is calling you about '{complaint.title}'. Tap to answer.",
+        )
+
+
 def notify_faculty_pending_approval(faculty_user: User) -> None:
     admins = User.query.filter_by(role="ADMIN", is_active=True).all()
     for admin in admins:

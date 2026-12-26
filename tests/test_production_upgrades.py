@@ -544,8 +544,14 @@ def test_webrtc_voice_video_call_signaling_and_cleanup(app, client):
     ).status_code == 201
     client.post("/logout")
 
-    # Faculty polls status -> sees masked "Anonymous Student" and offer_sdp, then answers
+    # Faculty polls status -> sees masked "Anonymous Student" and offer_sdp, AND gets incoming call notification!
     client.post("/login", data={"email": "approvedfac@sasi.ac.in", "password": "FacPass123"})
+    with app.app_context():
+        call_notif = Notification.query.filter_by(complaint_id=cid).order_by(Notification.notification_id.desc()).first()
+        assert call_notif is not None
+        assert "Incoming voice call" in call_notif.title
+        assert "Anonymous Student" in call_notif.message
+        assert "Upgrade Student" not in call_notif.message
     fac_poll = client.get(f"/complaints/{cid}/call/status").get_json()
     assert fac_poll["call"]["call_id"] == call_id
     assert fac_poll["call"]["call_type"] == "audio"

@@ -38,7 +38,7 @@ from app.services.complaint_service import (
     delete_complaint,
     update_complaint_status,
 )
-from app.services.notification_service import notify_comment_added
+from app.services.notification_service import notify_comment_added, notify_incoming_call
 from app.services.rate_limiter import check_rate_limit
 from app.services.storage_service import (
     AttachmentValidationError,
@@ -947,6 +947,7 @@ def call_start(complaint_id: int):
     )
     db.session.add(session)
     db.session.commit()
+    notify_incoming_call(complaint, current_user)
     return jsonify({"call_id": session.call_id, "status": session.status}), 201
 
 
