@@ -6,8 +6,8 @@
 {% endblock %}
 
 {% block body %}
-{% set is_admin_portal = request.blueprint in ['admin', 'reports'] %}
-{% set is_faculty_portal = request.blueprint == 'faculty' %}
+{% set is_admin_portal = (request.blueprint in ['admin', 'reports']) or current_user.is_admin %}
+{% set is_faculty_portal = (request.blueprint == 'faculty') or current_user.is_faculty %}
 <div class="app-shell">
   <div class="sidebar-overlay" id="sidebarOverlay"></div>
 

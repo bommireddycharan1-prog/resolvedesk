@@ -320,6 +320,72 @@ def toggle_user_active(user_id: int):
     return redirect(request.referrer or url_for("admin.users"))
 
 
+@admin_bp.route("/users/<int:user_id>/delete", methods=["POST"])
+@admin_required
+def delete_user(user_id: int):
+    """Permanently delete a user and all associated records/attachments so their email can re-register fresh."""
+    from app.models import (
+        Assignment,
+        ComplaintComment,
+        ComplaintRecipient,
+        EmailOtpToken,
+        Notification,
+        PendingRegistration,
+        StatusLog,
+    )
+    from app.services.storage_service import delete_complaint_attachment
+
+    target = db.session.get(User, user_id)
+    if target is None:
+        abort(404)
+    if target.user_id == current_user.user_id:
+        flash("You cannot delete your own administrator account.", "warning")
+        return redirect(url_for("admin.users"))
+
+    deleted_email = target.email
+    deleted_name = target.full_name
+
+    # Collect attachment keys of owned complaints so B2/local files are also cleaned up
+    owned_complaints = Complaint.query.filter_by(user_id=target.user_id).all()
+    owned_cids = [c.complaint_id for c in owned_complaints]
+    attachment_keys = [c.attachment_key for c in owned_complaints if c.attachment_key]
+
+    # Detach any complaints assigned to this user (when deleting a faculty/staff member)
+    Complaint.query.filter_by(assigned_admin_id=target.user_id).update(
+        {"assigned_admin_id": None}, synchronize_session=False
+    )
+
+    # Remove dependent rows in FK-safe order
+    if owned_cids:
+        ComplaintRecipient.query.filter(ComplaintRecipient.complaint_id.in_(owned_cids)).delete(synchronize_session=False)
+        ComplaintComment.query.filter(ComplaintComment.complaint_id.in_(owned_cids)).delete(synchronize_session=False)
+        Assignment.query.filter(Assignment.complaint_id.in_(owned_cids)).delete(synchronize_session=False)
+        StatusLog.query.filter(StatusLog.complaint_id.in_(owned_cids)).delete(synchronize_session=False)
+        Notification.query.filter(Notification.complaint_id.in_(owned_cids)).delete(synchronize_session=False)
+        Complaint.query.filter(Complaint.complaint_id.in_(owned_cids)).delete(synchronize_session=False)
+
+    ComplaintRecipient.query.filter_by(faculty_id=target.user_id).delete(synchronize_session=False)
+    ComplaintComment.query.filter_by(author_id=target.user_id).delete(synchronize_session=False)
+    Assignment.query.filter_by(assigned_to=target.user_id).update({"assigned_to": None}, synchronize_session=False)
+    Assignment.query.filter_by(assigned_by=target.user_id).delete(synchronize_session=False)
+    StatusLog.query.filter_by(changed_by=target.user_id).delete(synchronize_session=False)
+    Notification.query.filter_by(user_id=target.user_id).delete(synchronize_session=False)
+    EmailOtpToken.query.filter_by(email=deleted_email).delete(synchronize_session=False)
+    PendingRegistration.query.filter_by(email=deleted_email).delete(synchronize_session=False)
+
+    db.session.delete(target)
+    db.session.commit()
+
+    for key in attachment_keys:
+        delete_complaint_attachment(key)
+
+    flash(
+        f"Permanently deleted {deleted_name} ({deleted_email}) and all associated records. That email can now register a new account.",
+        "success",
+    )
+    return redirect(url_for("admin.users"))
+
+
 @admin_bp.route("/users/<int:user_id>/verify-email", methods=["POST"])
 @admin_required
 def verify_user_email(user_id: int):

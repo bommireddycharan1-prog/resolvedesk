@@ -318,3 +318,73 @@ def test_rate_limiting_and_flask_migrate_enabled(app, client):
     finally:
         reset_rate_limits()
         app.config["RATE_LIMIT_ENABLED"] = False
+
+
+def test_admin_delete_user_allows_reregistration_and_keeps_admin_sidebar(app, client):
+    with app.app_context():
+        admin, _student, _outsider, fac, cse, cat = _seed_base()
+        fac_id = fac.user_id
+        admin_id = admin.user_id
+        cse_id = cse.department_id
+
+    client.post("/login", data={"email": "upgadmin@sasi.ac.in", "password": "AdminPass1"})
+
+    # Admin visiting /user/profile and /notifications/ MUST keep Admin Workspace sidebar!
+    prof_html = client.get("/user/profile").data.decode("utf-8")
+    assert "Admin Workspace" in prof_html
+    assert "Student Portal" not in prof_html
+
+    notif_html = client.get("/notifications/").data.decode("utf-8")
+    assert "Admin Workspace" in notif_html
+    assert "Student Portal" not in notif_html
+
+    # /admin/users shows Delete button beside Activate/Deactivate
+    users_html = client.get("/admin/users").data.decode("utf-8")
+    assert f"/admin/users/{fac_id}/delete" in users_html
+    assert ">Delete</button>" in users_html
+
+    # Admin cannot delete self
+    self_del = client.post(f"/admin/users/{admin_id}/delete", follow_redirects=True)
+    assert b"cannot delete your own administrator account" in self_del.data
+
+    # Admin permanently deletes faculty account
+    del_resp = client.post(f"/admin/users/{fac_id}/delete", follow_redirects=True)
+    assert del_resp.status_code == 200
+    assert b"Permanently deleted" in del_resp.data
+
+    with app.app_context():
+        assert User.query.filter_by(email="approvedfac@sasi.ac.in").first() is None
+    client.post("/logout")
+
+    # Deleted email can now register a brand-new account (e.g., as Student!)
+    app.config["RESEND_API_KEY"] = "re_test"
+    app.config["MAIL_FROM"] = "ResolveDesk <verify@mythai.sbs>"
+    from app.models import AcademicProgramme
+    with app.app_context():
+        cic_id = AcademicProgramme.query.filter_by(programme_code="CIC").first().id
+
+    codes = []
+    with patch("app.services.otp_service.send_otp_email", side_effect=lambda **kw: codes.append(kw["otp_code"]) or {"id": "1"}):
+        reg = client.post(
+            "/register",
+            data={
+                "account_type": "student",
+                "full_name": "Re-Registered Student",
+                "email": "approvedfac@sasi.ac.in",
+                "academic_level": "B.Tech",
+                "academic_programme_id": str(cic_id),
+                "year_of_study": "2nd Year",
+                "roll_number": "24K61A4705",
+                "password": "NewPassword1",
+                "confirm_password": "NewPassword1",
+            },
+            follow_redirects=True,
+        )
+    assert reg.status_code == 200
+    assert codes
+    client.post("/verify-email", data={"otp": codes[0]}, follow_redirects=True)
+    with app.app_context():
+        reborn = User.query.filter_by(email="approvedfac@sasi.ac.in").one()
+        assert reborn.role == "USER"
+        assert reborn.roll_number == "24K61A4705"
+

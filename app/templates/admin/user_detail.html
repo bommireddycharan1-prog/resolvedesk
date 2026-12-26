@@ -22,16 +22,26 @@
     </div>
   </div>
   {% if target_user.user_id != current_user.user_id %}
-  <form method="POST" action="{{ url_for('admin.toggle_user_active', user_id=target_user.user_id) }}"
-        data-confirm-title="{{ 'Deactivate account?' if target_user.is_active else 'Reactivate account?' }}"
-        data-confirm="{{ target_user.full_name }} will {{ 'lose sign-in access immediately.' if target_user.is_active else 'regain sign-in access.' }}"
-        data-confirm-button="{{ 'Deactivate' if target_user.is_active else 'Reactivate' }}"
-        data-confirm-style="{{ 'danger' if target_user.is_active else 'primary' }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button type="submit" class="btn {{ 'btn-danger-outline' if target_user.is_active else 'btn-primary' }} btn-sm">
-      {{ 'Deactivate Account' if target_user.is_active else 'Reactivate Account' }}
-    </button>
-  </form>
+  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+    <form method="POST" action="{{ url_for('admin.toggle_user_active', user_id=target_user.user_id) }}"
+          data-confirm-title="{{ 'Deactivate account?' if target_user.is_active else 'Reactivate account?' }}"
+          data-confirm="{{ target_user.full_name }} will {{ 'lose sign-in access immediately.' if target_user.is_active else 'regain sign-in access.' }}"
+          data-confirm-button="{{ 'Deactivate' if target_user.is_active else 'Reactivate' }}"
+          data-confirm-style="{{ 'danger' if target_user.is_active else 'primary' }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-secondary btn-sm">
+        {{ 'Deactivate Account' if target_user.is_active else 'Reactivate Account' }}
+      </button>
+    </form>
+    <form method="POST" action="{{ url_for('admin.delete_user', user_id=target_user.user_id) }}"
+          data-confirm-title="Permanently delete user?"
+          data-confirm="This will completely delete {{ target_user.full_name }} ({{ target_user.email }}) and all their records from the database."
+          data-confirm-button="Delete Permanently"
+          data-confirm-style="danger">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-danger-outline btn-sm">Delete Account</button>
+    </form>
+  </div>
   {% endif %}
 </div>
 
