@@ -47,3 +47,47 @@ def mark_all_read():
     db.session.commit()
     flash("All notifications marked as read.", "success")
     return redirect(url_for("notifications.index"))
+
+
+@notifications_bp.route("/<int:notification_id>/delete", methods=["POST"])
+@login_required
+def delete_one(notification_id: int):
+    """Permanently delete a single notification belonging to the current user."""
+    notif = Notification.query.filter_by(
+        notification_id=notification_id, user_id=current_user.user_id
+    ).first_or_404()
+    db.session.delete(notif)
+    db.session.commit()
+    flash("Notification deleted.", "success")
+    return redirect(url_for("notifications.index"))
+
+
+@notifications_bp.route("/delete-selected", methods=["POST"])
+@login_required
+def delete_selected():
+    """Permanently delete multiple selected notifications owned by the current user."""
+    raw_ids = request.form.getlist("notification_ids")
+    ids = [int(x) for x in raw_ids if str(x).isdigit()]
+    if not ids:
+        flash("Select at least one notification to delete.", "warning")
+        return redirect(url_for("notifications.index"))
+
+    deleted = Notification.query.filter(
+        Notification.user_id == current_user.user_id,
+        Notification.notification_id.in_(ids),
+    ).delete(synchronize_session=False)
+    db.session.commit()
+    flash(f"Deleted {deleted} selected notification{'' if deleted == 1 else 's'}.", "success")
+    return redirect(url_for("notifications.index"))
+
+
+@notifications_bp.route("/clear-all", methods=["POST"])
+@login_required
+def clear_all():
+    """Permanently delete ALL notifications belonging to the current user."""
+    deleted = Notification.query.filter_by(user_id=current_user.user_id).delete(
+        synchronize_session=False
+    )
+    db.session.commit()
+    flash(f"Cleared all notifications ({deleted} removed).", "success")
+    return redirect(url_for("notifications.index"))

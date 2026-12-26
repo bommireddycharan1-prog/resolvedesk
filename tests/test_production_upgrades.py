@@ -433,3 +433,46 @@ def test_admin_delete_user_allows_reregistration_and_keeps_admin_sidebar(app, cl
     assert cse_block is not None
     assert ">0</td>" in cse_block.group(0)
 
+
+def test_notification_delete_one_multi_and_clear_all(app, client):
+    with app.app_context():
+        _admin, stu, outsider, _fac, _cse, _cat = _seed_base()
+        stu_id, out_id = stu.user_id, outsider.user_id
+        items = [
+            Notification(user_id=stu_id, title=f"Update {i}", message=f"Body {i}")
+            for i in range(1, 5)
+        ]
+        other = Notification(user_id=out_id, title="Other User Notif", message="Private")
+        db.session.add_all(items + [other])
+        db.session.commit()
+        stu_nids = [n.notification_id for n in items]
+        other_nid = other.notification_id
+
+    client.post("/login", data={"email": "upgstu@sasi.ac.in", "password": "StuPass123"})
+
+    # Cannot delete another user's notification
+    assert client.post(f"/notifications/{other_nid}/delete").status_code == 404
+
+    # Delete single notification via trash icon route
+    r1 = client.post(f"/notifications/{stu_nids[0]}/delete", follow_redirects=True)
+    assert b"Notification deleted" in r1.data
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=stu_id).count() == 3
+
+    # Multi-select delete 2 notifications
+    r2 = client.post(
+        "/notifications/delete-selected",
+        data={"notification_ids": [str(stu_nids[1]), str(stu_nids[2])]},
+        follow_redirects=True,
+    )
+    assert b"Deleted 2 selected notifications" in r2.data
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=stu_id).count() == 1
+
+    # Clear all remaining notifications for current user (leaves outsider's untouched)
+    r3 = client.post("/notifications/clear-all", follow_redirects=True)
+    assert b"Cleared all notifications" in r3.data
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=stu_id).count() == 0
+        assert Notification.query.filter_by(notification_id=other_nid).count() == 1
+

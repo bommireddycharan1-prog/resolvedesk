@@ -18,13 +18,48 @@
     <h1>Notifications</h1>
     <p>{{ unread_count }} unread update{{ '' if unread_count == 1 else 's' }} across your complaints and account.</p>
   </div>
+  {% if notifications %}
+  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+    {% if unread_count > 0 %}
+    <form method="POST" action="{{ url_for('notifications.mark_all_read') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-secondary btn-sm">Mark all read</button>
+    </form>
+    {% endif %}
+    <form method="POST" action="{{ url_for('notifications.clear_all') }}"
+          data-confirm-title="Clear all notifications?"
+          data-confirm="This will permanently delete all {{ notifications|length }} notification(s) from your account."
+          data-confirm-button="Clear All"
+          data-confirm-style="danger">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-danger-outline btn-sm">Clear All</button>
+    </form>
+  </div>
+  {% endif %}
 </div>
 
 <section class="panel">
   {% if notifications %}
+  <div class="notif-toolbar">
+    <label class="checkbox-label" style="font-size:0.8125rem; font-weight:500;">
+      <input type="checkbox" id="notifSelectAll">
+      <span>Select all ({{ notifications|length }})</span>
+    </label>
+    <form method="POST" action="{{ url_for('notifications.delete_selected') }}" id="notifBulkForm" style="display:flex; align-items:center; gap:8px;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div id="notifSelectedInputs"></div>
+      <button type="submit" class="btn btn-danger-outline btn-sm" id="notifDeleteSelectedBtn" disabled>
+        Delete Selected (<span id="notifSelectedCount">0</span>)
+      </button>
+    </form>
+  </div>
+
   <div class="notif-list">
     {% for n in notifications %}
     <div class="notif-item {{ 'is-unread' if not n.is_read else '' }}">
+      <div class="notif-check-wrap">
+        <input type="checkbox" class="notif-check" value="{{ n.notification_id }}" aria-label="Select notification {{ n.title }}">
+      </div>
       <div class="notif-dot-wrap">
         <span class="notif-dot {{ 'is-unread' if not n.is_read else '' }}" aria-hidden="true"></span>
       </div>
@@ -38,6 +73,18 @@
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="btn btn-secondary btn-sm">
             {{ 'Open' if n.complaint_id else 'Mark read' }}
+          </button>
+        </form>
+        <form method="POST" action="{{ url_for('notifications.delete_one', notification_id=n.notification_id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="notif-del-btn" aria-label="Delete notification" title="Delete notification">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="3 6 5 6 21 6"/>
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+              <path d="M10 11v6"/>
+              <path d="M14 11v6"/>
+              <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+            </svg>
           </button>
         </form>
       </div>
@@ -54,4 +101,47 @@
   </div>
   {% endif %}
 </section>
+
+<script>
+  (function () {
+    const selectAll = document.getElementById("notifSelectAll");
+    const checks = Array.from(document.querySelectorAll(".notif-check"));
+    const delBtn = document.getElementById("notifDeleteSelectedBtn");
+    const countEl = document.getElementById("notifSelectedCount");
+    const inputsHost = document.getElementById("notifSelectedInputs");
+    const bulkForm = document.getElementById("notifBulkForm");
+    if (!selectAll || !checks.length || !delBtn || !inputsHost) return;
+
+    function sync() {
+      const chosen = checks.filter((c) => c.checked);
+      countEl.textContent = String(chosen.length);
+      delBtn.disabled = chosen.length === 0;
+      selectAll.checked = chosen.length === checks.length;
+      selectAll.indeterminate = chosen.length > 0 && chosen.length < checks.length;
+    }
+
+    selectAll.addEventListener("change", function () {
+      checks.forEach((c) => { c.checked = selectAll.checked; });
+      sync();
+    });
+    checks.forEach((c) => c.addEventListener("change", sync));
+
+    if (bulkForm) {
+      bulkForm.addEventListener("submit", function (e) {
+        const chosen = checks.filter((c) => c.checked);
+        if (!chosen.length) { e.preventDefault(); return; }
+        inputsHost.innerHTML = "";
+        chosen.forEach((c) => {
+          const inp = document.createElement("input");
+          inp.type = "hidden";
+          inp.name = "notification_ids";
+          inp.value = c.value;
+          inputsHost.appendChild(inp);
+        });
+      });
+    }
+
+    sync();
+  })();
+</script>
 {% endblock %}
