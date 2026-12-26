@@ -24,7 +24,7 @@
       <h2 class="panel-title">Complaint Information</h2>
     </div>
     <div class="panel-body">
-      <form method="POST" action="{{ url_for('complaints.submit') }}" id="submitComplaintForm" style="display:flex; flex-direction:column; gap:18px;" data-loading>
+      <form method="POST" action="{{ url_for('complaints.submit') }}" enctype="multipart/form-data" id="submitComplaintForm" style="display:flex; flex-direction:column; gap:18px;" data-loading>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
         <div class="form-group">
@@ -130,6 +130,18 @@
             <span class="form-error">{{ errors.description }}</span>
           {% else %}
             <span class="form-hint">Minimum 15 characters. Include room numbers, timings, or equipment IDs if applicable.</span>
+          {% endif %}
+        </div>
+
+        <div class="form-group">
+          <label for="attachment" class="form-label">Photo / Screenshot Evidence (optional)</label>
+          <input type="file" id="attachment" name="attachment"
+                 class="form-control {{ 'is-invalid' if errors.get('attachment') else '' }}"
+                 accept="image/png,image/jpeg,image/webp,image/gif">
+          {% if errors.get('attachment') %}
+            <span class="form-error">{{ errors.attachment }}</span>
+          {% else %}
+            <span class="form-hint">PNG, JPG, WEBP, or GIF up to 5 MB. Stored securely with a randomized key.</span>
           {% endif %}
         </div>
 

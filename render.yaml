@@ -38,3 +38,12 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
+      # Backblaze B2 Object Storage (for permanent complaint photo attachments)
+      - key: B2_ENDPOINT
+        sync: false
+      - key: B2_KEY_ID
+        sync: false
+      - key: B2_APPLICATION_KEY
+        sync: false
+      - key: B2_BUCKET_NAME
+        sync: false

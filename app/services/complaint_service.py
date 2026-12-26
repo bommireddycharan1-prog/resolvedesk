@@ -60,6 +60,8 @@ def create_complaint(
     faculty_ids: list[int],
     location: str | None = None,
     is_anonymous: bool = False,
+    attachment_key: str | None = None,
+    attachment_name: str | None = None,
 ) -> Complaint:
     """Create a complaint routed ONLY to explicitly selected registered faculty
     within the mandatory target department.
@@ -107,6 +109,8 @@ def create_complaint(
         title=title.strip(),
         description=description.strip(),
         location=location.strip() if location else None,
+        attachment_key=attachment_key,
+        attachment_name=attachment_name,
         is_anonymous=bool(is_anonymous),
         priority=priority,
         status="Pending",
@@ -397,10 +401,13 @@ def update_complaint_status(
 
 
 def delete_complaint(complaint: Complaint) -> str:
-    """Permanently delete a complaint and its cascaded audit records."""
+    """Permanently delete a complaint, its cascaded audit records, and its attachment."""
+    from app.services.storage_service import delete_complaint_attachment
     ref = complaint.reference_number
+    obj_key = complaint.attachment_key
     db.session.delete(complaint)
     db.session.commit()
+    delete_complaint_attachment(obj_key)
     return ref
 
 

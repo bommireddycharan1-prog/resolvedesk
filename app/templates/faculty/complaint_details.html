@@ -47,6 +47,16 @@
           <strong style="color:var(--text-heading);">Location:</strong> {{ complaint.location }}
         </div>
         {% endif %}
+        {% if complaint.attachment_key %}
+        <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border-subtle);">
+          <div class="meta-label" style="margin-bottom:8px;">Attached Evidence</div>
+          <a href="{{ url_for('complaints.attachment', complaint_id=complaint.complaint_id) }}" target="_blank" rel="noopener">
+            <img src="{{ url_for('complaints.attachment', complaint_id=complaint.complaint_id) }}"
+                 alt="Complaint evidence"
+                 style="max-width:100%; max-height:320px; border-radius:6px; border:1px solid var(--border-subtle);">
+          </a>
+        </div>
+        {% endif %}
       </div>
     </section>
 

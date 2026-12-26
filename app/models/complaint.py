@@ -57,6 +57,8 @@ class Complaint(db.Model):
     title = db.Column(db.String(160), nullable=False)
     description = db.Column(db.Text, nullable=False)
     location = db.Column(db.String(160), nullable=True)
+    attachment_key = db.Column(db.String(255), nullable=True)
+    attachment_name = db.Column(db.String(160), nullable=True)
     is_anonymous = db.Column(db.Boolean, nullable=False, default=False, index=True)
     priority = db.Column(
         db.Enum(*PRIORITIES, name="complaint_priority_enum"),

@@ -4,6 +4,7 @@ list, filter, track details, safe delete, and live department faculty API.
 
 from flask import (
     Blueprint,
+    Response,
     abort,
     current_app,
     flash,
@@ -33,6 +34,12 @@ from app.services.complaint_service import (
 )
 from app.services.notification_service import notify_comment_added
 from app.services.rate_limiter import check_rate_limit
+from app.services.storage_service import (
+    AttachmentValidationError,
+    delete_complaint_attachment,
+    fetch_complaint_attachment,
+    save_complaint_attachment,
+)
 from app.services.validation import user_required
 
 complaints_bp = Blueprint("complaints", __name__, url_prefix="/complaints")
@@ -219,6 +226,15 @@ def submit():
         elif len(description) > 4000:
             errors["description"] = "Description must not exceed 4,000 characters."
 
+        attachment_key = None
+        attachment_name = None
+        upload = request.files.get("attachment")
+        if not errors and upload and upload.filename:
+            try:
+                attachment_key, attachment_name = save_complaint_attachment(upload)
+            except AttachmentValidationError as exc:
+                errors["attachment"] = str(exc)
+
         if not errors and category_id is not None and department_id is not None:
             try:
                 complaint = create_complaint(
@@ -231,6 +247,8 @@ def submit():
                     faculty_ids=faculty_ids,
                     location=location,
                     is_anonymous=is_anonymous,
+                    attachment_key=attachment_key,
+                    attachment_name=attachment_name,
                 )
                 privacy_note = " Your identity is hidden from faculty and administrators." if is_anonymous else ""
                 flash(
@@ -239,9 +257,11 @@ def submit():
                 )
                 return redirect(url_for("complaints.detail", complaint_id=complaint.complaint_id))
             except ValueError as exc:
+                delete_complaint_attachment(attachment_key)
                 errors["faculty_ids"] = str(exc)
                 flash(str(exc), "danger")
         else:
+            delete_complaint_attachment(attachment_key)
             flash("Please review the highlighted fields before submitting.", "danger")
 
     # Preload faculty for currently selected department (for initial render or form redisplay)
@@ -355,6 +375,31 @@ def _can_participate_in_complaint(complaint: Complaint, user: User) -> bool:
             response_status="Pending",
         ).first()
         is not None
+    )
+
+
+@complaints_bp.route("/<int:complaint_id>/attachment")
+@user_required
+def attachment(complaint_id: int):
+    """Serve complaint image attachment ONLY to authorized participants (owner/faculty/admin)."""
+    complaint = db.session.get(Complaint, complaint_id)
+    if complaint is None:
+        abort(404)
+    if not _can_participate_in_complaint(complaint, current_user):
+        abort(403)
+    if not complaint.attachment_key:
+        abort(404)
+    fetched = fetch_complaint_attachment(complaint.attachment_key)
+    if fetched is None:
+        abort(404)
+    raw_bytes, content_type = fetched
+    return Response(
+        raw_bytes,
+        mimetype=content_type,
+        headers={
+            "Content-Disposition": f'inline; filename="{complaint.reference_number}-evidence"',
+            "Cache-Control": "private, max-age=300",
+        },
     )
 
 

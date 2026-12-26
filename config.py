@@ -24,14 +24,25 @@ def _build_mysql_uri() -> str:
     return f"mysql+pymysql://{user}:{password}@{host}:{port}/{database}?charset=utf8mb4"
 
 
+def _build_engine_options() -> dict:
+    """Build SQLAlchemy engine options with automatic TLS for TiDB Cloud MySQL."""
+    opts: dict = {"pool_pre_ping": True, "pool_recycle": 280}
+    uri = (os.getenv("DATABASE_URL") or "").strip().lower()
+    ssl_flag = os.getenv("MYSQL_SSL", "").strip().lower() in ("1", "true", "yes")
+    if ssl_flag or "tidbcloud.com" in uri or "ssl=true" in uri:
+        try:
+            import certifi
+            opts["connect_args"] = {"ssl": {"ca": certifi.where()}}
+        except ImportError:
+            opts["connect_args"] = {"ssl": {}}
+    return opts
+
+
 class BaseConfig:
     SECRET_KEY = os.getenv("SECRET_KEY", "dev-insecure-fallback-change-in-env")
     SQLALCHEMY_DATABASE_URI = _build_mysql_uri()
     SQLALCHEMY_TRACK_MODIFICATIONS = False
-    SQLALCHEMY_ENGINE_OPTIONS = {
-        "pool_pre_ping": True,
-        "pool_recycle": 280,
-    }
+    SQLALCHEMY_ENGINE_OPTIONS = _build_engine_options()
 
     # Session & CSRF security
     SESSION_COOKIE_HTTPONLY = True
@@ -60,6 +71,13 @@ class BaseConfig:
     MAIL_FROM = os.getenv("MAIL_FROM", "").strip()
     SUPPORT_EMAIL = os.getenv("SUPPORT_EMAIL", "").strip()
     MAIL_TIMEOUT_SECONDS = int(os.getenv("MAIL_TIMEOUT_SECONDS", "15"))
+
+    # Object Storage (Backblaze B2 S3-compatible; falls back to local instance/uploads/)
+    B2_ENDPOINT = os.getenv("B2_ENDPOINT", "").strip()
+    B2_KEY_ID = os.getenv("B2_KEY_ID", "").strip()
+    B2_APPLICATION_KEY = os.getenv("B2_APPLICATION_KEY", "").strip()
+    B2_BUCKET_NAME = os.getenv("B2_BUCKET_NAME", "").strip()
+    LOCAL_UPLOAD_DIR = os.getenv("LOCAL_UPLOAD_DIR", "").strip()
 
     # Pagination & SLA / Rate limiting
     ITEMS_PER_PAGE = int(os.getenv("ITEMS_PER_PAGE", "10"))
