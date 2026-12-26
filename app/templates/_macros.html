@@ -155,6 +155,7 @@
         </div>
       </div>
       <div class="call-incoming-actions">
+        <button type="button" class="call-btn-silent" id="callRingMuteBtn" title="Silence ringtone" aria-label="Silence ringtone">Silence</button>
         <button type="button" class="call-btn-accept" id="callAcceptBtn">Accept</button>
         <button type="button" class="call-btn-decline" id="callDeclineBtn">Decline</button>
       </div>
@@ -766,6 +767,28 @@
     const incomingSub = document.getElementById("callIncomingSub");
     const acceptBtn = document.getElementById("callAcceptBtn");
     const declineBtn = document.getElementById("callDeclineBtn");
+    const ringMuteBtn = document.getElementById("callRingMuteBtn");
+
+    function isRingMuted() {
+      try { return localStorage.getItem("resolvedesk_ring_muted") === "1"; } catch (e) { return false; }
+    }
+    function syncRingMuteBtn() {
+      if (!ringMuteBtn) return;
+      const muted = isRingMuted();
+      ringMuteBtn.textContent = muted ? "Unmute" : "Silence";
+      ringMuteBtn.setAttribute("aria-pressed", muted ? "true" : "false");
+    }
+    syncRingMuteBtn();
+    if (ringMuteBtn) {
+      ringMuteBtn.addEventListener("click", function () {
+        try {
+          const next = !isRingMuted();
+          localStorage.setItem("resolvedesk_ring_muted", next ? "1" : "0");
+          if (next) stopRingtone();
+          syncRingMuteBtn();
+        } catch (e) {}
+      });
+    }
 
     const callStage = document.getElementById("callStage");
     const remoteAudio = document.getElementById("callRemoteAudio");
@@ -828,12 +851,21 @@
       ringKindActive = kind;
       function tick() {
         if (kind === "incoming") {
+          // Never force Web Audio sound when phone/tab is hidden (OS Push respects Silent/DND!)
+          if (document.hidden || isRingMuted()) {
+            try {
+              if (!document.hidden && navigator.vibrate) navigator.vibrate([260, 140, 260]);
+            } catch (e) {}
+            return;
+          }
+          try { if (navigator.vibrate) navigator.vibrate([260, 140, 260]); } catch (e) {}
           // Serene major-9th harp chime (C5 - E5 - G5 - B5)
           playCalmNote(523.25, 0.00, 1.35, 0.24);
           playCalmNote(659.25, 0.22, 1.35, 0.22);
           playCalmNote(783.99, 0.44, 1.45, 0.25);
           playCalmNote(987.77, 0.68, 1.60, 0.18);
         } else {
+          if (document.hidden || isRingMuted()) return;
           // Gentle, calming soft ringback pulse (C5 + G5 soft fifth)
           playCalmNote(523.25, 0.00, 1.05, 0.09);
           playCalmNote(783.99, 0.00, 1.05, 0.06);
@@ -849,6 +881,7 @@
         clearInterval(ringLoopTimer);
         ringLoopTimer = null;
       }
+      try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {}
     }
 
     let iceServers = [

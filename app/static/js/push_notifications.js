@@ -31,7 +31,9 @@
   document.addEventListener("pointerdown", unlockChime, { once: true });
 
   function playNotifChime() {
+    if (document.hidden) return;
     try {
+      if (localStorage.getItem("resolvedesk_ring_muted") === "1") return;
       unlockChime();
       if (!notifAudioCtx) return;
       const t0 = notifAudioCtx.currentTime;
