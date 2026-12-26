@@ -23,9 +23,19 @@ services:
         value: "120"
       - key: RATE_LIMIT_ENABLED
         value: "true"
-      # Set these securely in the Render Dashboard (never commit real values):
-      - key: DATABASE_URL
+      # TiDB Cloud MySQL (or set DATABASE_URL instead)
+      - key: TIDB_HOST
         sync: false
+      - key: TIDB_PORT
+        value: "4000"
+      - key: TIDB_USER
+        sync: false
+      - key: TIDB_PASSWORD
+        sync: false
+      - key: TIDB_DATABASE
+        value: resolvedesk
+      - key: TIDB_ENABLE_SSL
+        value: "true"
       - key: RESEND_API_KEY
         sync: false
       - key: MAIL_FROM
@@ -39,11 +49,13 @@ services:
       - key: ADMIN_PASSWORD
         sync: false
       # Backblaze B2 Object Storage (for permanent complaint photo attachments)
-      - key: B2_ENDPOINT
+      - key: RESOLVEDESK_OBJECT_STORAGE_ENDPOINT
         sync: false
-      - key: B2_KEY_ID
+      - key: RESOLVEDESK_OBJECT_STORAGE_REGION
         sync: false
-      - key: B2_APPLICATION_KEY
+      - key: RESOLVEDESK_OBJECT_STORAGE_BUCKET
         sync: false
-      - key: B2_BUCKET_NAME
+      - key: RESOLVEDESK_OBJECT_STORAGE_ACCESS_KEY_ID
+        sync: false
+      - key: RESOLVEDESK_OBJECT_STORAGE_SECRET_ACCESS_KEY
         sync: false

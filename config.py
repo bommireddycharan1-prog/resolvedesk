@@ -9,12 +9,20 @@ load_dotenv(override=True)
 
 
 def _build_mysql_uri() -> str:
-    """Build a PyMySQL SQLAlchemy URI from DATABASE_URL or individual env vars."""
+    """Build a PyMySQL SQLAlchemy URI from DATABASE_URL, TIDB_*, or MYSQL_* vars."""
     explicit_url = (os.getenv("DATABASE_URL") or "").strip()
     if explicit_url:
         if explicit_url.startswith("mysql://"):
             explicit_url = "mysql+pymysql://" + explicit_url[len("mysql://"):]
         return explicit_url
+
+    tidb_host = (os.getenv("TIDB_HOST") or "").strip()
+    if tidb_host:
+        user = quote_plus((os.getenv("TIDB_USER") or "").strip())
+        password = quote_plus((os.getenv("TIDB_PASSWORD") or "").strip())
+        port = (os.getenv("TIDB_PORT") or "4000").strip()
+        database = (os.getenv("TIDB_DATABASE") or "resolvedesk").strip()
+        return f"mysql+pymysql://{user}:{password}@{tidb_host}:{port}/{database}?charset=utf8mb4"
 
     user = os.getenv("MYSQL_USER", "root")
     password = quote_plus(os.getenv("MYSQL_PASSWORD", ""))
@@ -28,8 +36,10 @@ def _build_engine_options() -> dict:
     """Build SQLAlchemy engine options with automatic TLS for TiDB Cloud MySQL."""
     opts: dict = {"pool_pre_ping": True, "pool_recycle": 280}
     uri = (os.getenv("DATABASE_URL") or "").strip().lower()
-    ssl_flag = os.getenv("MYSQL_SSL", "").strip().lower() in ("1", "true", "yes")
-    if ssl_flag or "tidbcloud.com" in uri or "ssl=true" in uri:
+    tidb_host = (os.getenv("TIDB_HOST") or "").strip()
+    tidb_ssl = (os.getenv("TIDB_ENABLE_SSL") or "").strip().lower() in ("1", "true", "yes")
+    ssl_flag = (os.getenv("MYSQL_SSL") or "").strip().lower() in ("1", "true", "yes")
+    if tidb_ssl or ssl_flag or tidb_host or "tidbcloud.com" in uri or "ssl=true" in uri:
         try:
             import certifi
             opts["connect_args"] = {"ssl": {"ca": certifi.where()}}
@@ -72,11 +82,24 @@ class BaseConfig:
     SUPPORT_EMAIL = os.getenv("SUPPORT_EMAIL", "").strip()
     MAIL_TIMEOUT_SECONDS = int(os.getenv("MAIL_TIMEOUT_SECONDS", "15"))
 
-    # Object Storage (Backblaze B2 S3-compatible; falls back to local instance/uploads/)
-    B2_ENDPOINT = os.getenv("B2_ENDPOINT", "").strip()
-    B2_KEY_ID = os.getenv("B2_KEY_ID", "").strip()
-    B2_APPLICATION_KEY = os.getenv("B2_APPLICATION_KEY", "").strip()
-    B2_BUCKET_NAME = os.getenv("B2_BUCKET_NAME", "").strip()
+    # Object Storage (Backblaze B2 S3-compatible; supports RESOLVEDESK_OBJECT_STORAGE_* or B2_*)
+    B2_ENDPOINT = (
+        os.getenv("RESOLVEDESK_OBJECT_STORAGE_ENDPOINT") or os.getenv("B2_ENDPOINT") or ""
+    ).strip()
+    B2_REGION = (
+        os.getenv("RESOLVEDESK_OBJECT_STORAGE_REGION") or os.getenv("B2_REGION") or ""
+    ).strip()
+    B2_KEY_ID = (
+        os.getenv("RESOLVEDESK_OBJECT_STORAGE_ACCESS_KEY_ID") or os.getenv("B2_KEY_ID") or ""
+    ).strip()
+    B2_APPLICATION_KEY = (
+        os.getenv("RESOLVEDESK_OBJECT_STORAGE_SECRET_ACCESS_KEY")
+        or os.getenv("B2_APPLICATION_KEY")
+        or ""
+    ).strip()
+    B2_BUCKET_NAME = (
+        os.getenv("RESOLVEDESK_OBJECT_STORAGE_BUCKET") or os.getenv("B2_BUCKET_NAME") or ""
+    ).strip()
     LOCAL_UPLOAD_DIR = os.getenv("LOCAL_UPLOAD_DIR", "").strip()
 
     # Pagination & SLA / Rate limiting
@@ -99,6 +122,12 @@ class TestingConfig(BaseConfig):
     TESTING = True
     WTF_CSRF_ENABLED = False
     RATE_LIMIT_ENABLED = False
+    B2_ENDPOINT = ""
+    B2_REGION = ""
+    B2_KEY_ID = ""
+    B2_APPLICATION_KEY = ""
+    B2_BUCKET_NAME = ""
+    RESEND_API_KEY = ""
     SQLALCHEMY_DATABASE_URI = os.getenv("TEST_DATABASE_URL", "sqlite:///:memory:")
     SQLALCHEMY_ENGINE_OPTIONS = {}
 

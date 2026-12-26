@@ -51,6 +51,7 @@ def _b2_client():
     return boto3.client(
         "s3",
         endpoint_url=endpoint,
+        region_name=(cfg.get("B2_REGION") or "").strip() or None,
         aws_access_key_id=cfg["B2_KEY_ID"].strip(),
         aws_secret_access_key=cfg["B2_APPLICATION_KEY"].strip(),
         config=BotoConfig(signature_version="s3v4"),
