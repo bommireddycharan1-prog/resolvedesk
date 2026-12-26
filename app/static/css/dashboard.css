@@ -853,8 +853,21 @@
   background-color: transparent;
 }
 .notif-dot.is-unread { background-color: var(--brand-text); }
-.notif-body { flex: 1; min-width: 0; }
-.notif-title { font-size: 0.875rem; font-weight: 600; color: var(--text-heading); margin-bottom: 2px; }
+.notif-body-form { flex: 1; min-width: 0; }
+.notif-body-btn {
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  display: block;
+}
+.notif-body-btn:hover .notif-title { color: var(--brand-text); }
+.notif-title { font-size: 0.875rem; font-weight: 600; color: var(--text-heading); margin-bottom: 2px; transition: color var(--transition); }
 .notif-msg { font-size: 0.8125rem; color: var(--text-secondary); line-height: 1.5; }
 .notif-time { font-size: 0.71875rem; color: var(--text-muted); margin-top: 4px; }
 .notif-action {

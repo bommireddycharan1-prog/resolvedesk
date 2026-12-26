@@ -2,15 +2,7 @@
 
 {% block title %}Notifications — ResolveDesk{% endblock %}
 {% block topbar_title %}Notifications{% endblock %}
-
-{% block topbar_actions %}
-{% if unread_count > 0 %}
-<form method="POST" action="{{ url_for('notifications.mark_all_read') }}">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <button type="submit" class="btn btn-secondary btn-sm">Mark all read</button>
-</form>
-{% endif %}
-{% endblock %}
+{% block topbar_actions %}{% endblock %}
 
 {% block portal_content %}
 <div class="page-header">
@@ -63,18 +55,15 @@
       <div class="notif-dot-wrap">
         <span class="notif-dot {{ 'is-unread' if not n.is_read else '' }}" aria-hidden="true"></span>
       </div>
-      <div class="notif-body">
-        <div class="notif-title">{{ n.title }}</div>
-        <div class="notif-msg">{{ n.message }}</div>
-        <div class="notif-time tabular">{{ n.created_at.strftime('%d %b %Y, %I:%M %p') }}</div>
-      </div>
+      <form method="POST" action="{{ url_for('notifications.mark_read', notification_id=n.notification_id) }}" class="notif-body-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="notif-body-btn" title="{{ 'Open complaint' if n.complaint_id else 'Mark as read' }}">
+          <div class="notif-title">{{ n.title }}</div>
+          <div class="notif-msg">{{ n.message }}</div>
+          <div class="notif-time tabular">{{ n.created_at.strftime('%d %b %Y, %I:%M %p') }}</div>
+        </button>
+      </form>
       <div class="notif-action">
-        <form method="POST" action="{{ url_for('notifications.mark_read', notification_id=n.notification_id) }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button type="submit" class="btn btn-secondary btn-sm">
-            {{ 'Open' if n.complaint_id else 'Mark read' }}
-          </button>
-        </form>
         <form method="POST" action="{{ url_for('notifications.delete_one', notification_id=n.notification_id) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="notif-del-btn" aria-label="Delete notification" title="Delete notification">
