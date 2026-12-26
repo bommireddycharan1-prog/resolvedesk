@@ -133,6 +133,37 @@ def save_complaint_attachment(file_storage) -> tuple[str, str] | tuple[None, Non
     return object_key, display_name
 
 
+def save_chat_image(file_storage, complaint_id: int) -> str | None:
+    """Validate and upload a chat image to Backblaze B2 (or local fallback) under UUID key."""
+    validated = validate_image_upload(file_storage)
+    if validated is None:
+        return None
+
+    ext, raw_bytes, content_type, _display_name = validated
+    object_key = f"chat/{int(complaint_id)}/{uuid.uuid4().hex}{ext}"
+
+    if is_b2_configured():
+        bucket = current_app.config["B2_BUCKET_NAME"].strip()
+        _b2_client().put_object(
+            Bucket=bucket,
+            Key=object_key,
+            Body=raw_bytes,
+            ContentType=content_type,
+        )
+        logger.info("Uploaded chat image to Backblaze B2 key=%s", object_key)
+    else:
+        upload_root = current_app.config.get("LOCAL_UPLOAD_DIR") or os.path.join(
+            current_app.instance_path, "uploads"
+        )
+        dest_path = os.path.join(upload_root, object_key)
+        os.makedirs(os.path.dirname(dest_path), exist_ok=True)
+        with open(dest_path, "wb") as f:
+            f.write(raw_bytes)
+        logger.info("Saved chat image locally key=%s", object_key)
+
+    return object_key
+
+
 def fetch_complaint_attachment(object_key: str) -> tuple[bytes, str] | None:
     """Fetch `(raw_bytes, content_type)` from Backblaze B2 or local fallback."""
     if not object_key:

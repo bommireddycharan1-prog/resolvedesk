@@ -1,5 +1,5 @@
 {% extends "portal_base.html" %}
-{% from "_macros.html" import status_badge, priority_tag, sla_badge, conversation_panel %}
+{% from "_macros.html" import status_badge, priority_tag, sla_badge %}
 
 {% block title %}{{ complaint.reference_number }} — Manage Complaint{% endblock %}
 {% block topbar_title %}Manage Complaint{% endblock %}
@@ -90,8 +90,6 @@
         {% endif %}
       </div>
     </section>
-
-    {{ conversation_panel(complaint, current_user) }}
 
     <section class="panel">
       <div class="panel-header">

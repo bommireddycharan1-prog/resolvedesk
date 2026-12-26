@@ -396,15 +396,39 @@ def update_complaint_status(
         )
     )
     db.session.commit()
+
+    # Permanently delete Student-Faculty chat history & chat images once completed
+    if new_status in ("Resolved", "Closed"):
+        purge_complaint_chat(complaint.complaint_id)
+
     notify_status_changed(complaint, actor, old_status, new_status)
     return complaint
 
 
+def purge_complaint_chat(complaint_id: int) -> int:
+    """Permanently delete all chat messages and chat images for a completed complaint."""
+    from app.models import ComplaintComment
+    from app.services.storage_service import delete_complaint_attachment
+
+    rows = ComplaintComment.query.filter_by(complaint_id=complaint_id).all()
+    if not rows:
+        return 0
+    image_keys = [r.image_key for r in rows if r.image_key]
+    deleted = ComplaintComment.query.filter_by(complaint_id=complaint_id).delete(
+        synchronize_session=False
+    )
+    db.session.commit()
+    for key in image_keys:
+        delete_complaint_attachment(key)
+    return int(deleted)
+
+
 def delete_complaint(complaint: Complaint) -> str:
-    """Permanently delete a complaint, its cascaded audit records, and its attachment."""
+    """Permanently delete a complaint, its cascaded audit records, chat images, and attachment."""
     from app.services.storage_service import delete_complaint_attachment
     ref = complaint.reference_number
     obj_key = complaint.attachment_key
+    purge_complaint_chat(complaint.complaint_id)
     db.session.delete(complaint)
     db.session.commit()
     delete_complaint_attachment(obj_key)

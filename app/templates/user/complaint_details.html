@@ -1,5 +1,5 @@
 {% extends "portal_base.html" %}
-{% from "_macros.html" import status_badge, priority_tag, sla_badge, conversation_panel %}
+{% from "_macros.html" import status_badge, priority_tag, sla_badge, chat_widget %}
 
 {% block title %}{{ complaint.reference_number }} — ResolveDesk{% endblock %}
 {% block topbar_title %}Complaint Details{% endblock %}
@@ -58,7 +58,11 @@
       {% for stage in timeline_stages %}
         {% set idx = loop.index0 %}
         {% set is_current = (stage == complaint.status) %}
-        {% set is_done = (stage in reached_statuses) and (idx < current_stage_index) %}
+        {% set is_done = (idx < current_stage_index) and (
+            (stage in reached_statuses)
+            or (stage == 'Assigned' and complaint.assigned_admin_id is not none)
+            or (stage == 'Resolved' and complaint.status == 'Closed')
+        ) %}
         {% if stage == 'Closed' and complaint.status == 'Closed' %}
           {% set is_done = true %}
           {% set is_current = false %}
@@ -164,8 +168,6 @@
       </div>
     </section>
     {% endif %}
-
-    {{ conversation_panel(complaint, current_user) }}
 
     <section class="panel">
       <div class="panel-header">
@@ -276,4 +278,6 @@
     </div>
   </aside>
 </div>
+
+{{ chat_widget(complaint, current_user) }}
 {% endblock %}

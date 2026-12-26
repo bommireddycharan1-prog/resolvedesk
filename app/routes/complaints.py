@@ -38,6 +38,7 @@ from app.services.storage_service import (
     AttachmentValidationError,
     delete_complaint_attachment,
     fetch_complaint_attachment,
+    save_chat_image,
     save_complaint_attachment,
 )
 from app.services.validation import user_required
@@ -403,21 +404,151 @@ def attachment(complaint_id: int):
     )
 
 
-@complaints_bp.route("/<int:complaint_id>/comments", methods=["POST"])
+def _can_chat_in_complaint(complaint: Complaint, user: User) -> bool:
+    """Chat is strictly restricted to the Student submitter and targeted/assigned Faculty."""
+    if complaint.user_id == user.user_id:
+        return True
+    if not user.is_faculty:
+        return False
+    if complaint.assigned_admin_id == user.user_id:
+        return True
+    return (
+        ComplaintRecipient.query.filter_by(
+            complaint_id=complaint.complaint_id,
+            faculty_id=user.user_id,
+            response_status="Pending",
+        ).first()
+        is not None
+    )
+
+
+def _serialize_chat_message(msg: ComplaintComment, complaint: Complaint, viewer: User) -> dict:
+    is_mine = msg.author_id == viewer.user_id
+    is_student_msg = msg.author_id == complaint.user_id
+    if complaint.is_anonymous and is_student_msg and not is_mine:
+        sender_name = "Anonymous Student"
+        sender_role = "Student"
+    elif complaint.is_anonymous and is_student_msg and is_mine:
+        sender_name = "You (Anonymous)"
+        sender_role = "Student"
+    else:
+        sender_name = "You" if is_mine else (msg.author.full_name if msg.author else "User")
+        sender_role = msg.author.role_label if msg.author else ""
+    return {
+        "comment_id": msg.comment_id,
+        "is_mine": is_mine,
+        "sender_name": sender_name,
+        "sender_role": sender_role,
+        "body": msg.body or "",
+        "image_url": (
+            url_for("complaints.chat_image", complaint_id=complaint.complaint_id, comment_id=msg.comment_id)
+            if msg.image_key
+            else None
+        ),
+        "time": msg.created_at.strftime("%d %b, %I:%M %p") if msg.created_at else "",
+    }
+
+
+@complaints_bp.route("/<int:complaint_id>/chat/messages", methods=["GET", "POST"])
 @user_required
-def add_comment(complaint_id: int):
-    """Two-way threaded comment on a complaint (respects anonymous masking)."""
+def chat_messages(complaint_id: int):
+    """Live Student <-> Faculty direct chat API (supports text + image upload)."""
     complaint = db.session.get(Complaint, complaint_id)
     if complaint is None:
         abort(404)
-    if not _can_participate_in_complaint(complaint, current_user):
+    if not _can_chat_in_complaint(complaint, current_user):
         abort(403)
 
+    is_completed = complaint.status in ("Resolved", "Closed")
+
+    if request.method == "GET":
+        msgs = (
+            ComplaintComment.query.options(db.joinedload(ComplaintComment.author))
+            .filter_by(complaint_id=complaint.complaint_id)
+            .order_by(ComplaintComment.created_at.asc(), ComplaintComment.comment_id.asc())
+            .all()
+        )
+        return jsonify(
+            {
+                "is_completed": is_completed,
+                "messages": [_serialize_chat_message(m, complaint, current_user) for m in msgs],
+            }
+        )
+
+    if is_completed:
+        return jsonify({"error": "This complaint is completed and chat is closed."}), 400
+
     body = request.form.get("body", "").strip()
-    if not body or len(body) < 2:
-        flash("Please enter a comment before posting.", "danger")
+    upload = request.files.get("image")
+    image_key = None
+    if upload and upload.filename:
+        try:
+            image_key = save_chat_image(upload, complaint.complaint_id)
+        except AttachmentValidationError as exc:
+            return jsonify({"error": str(exc)}), 400
+
+    if not body and not image_key:
+        return jsonify({"error": "Please type a message or attach an image."}), 400
+    if len(body) > 2000:
+        if image_key:
+            delete_complaint_attachment(image_key)
+        return jsonify({"error": "Message must not exceed 2,000 characters."}), 400
+
+    msg = ComplaintComment(
+        complaint_id=complaint.complaint_id,
+        author_id=current_user.user_id,
+        body=body,
+        image_key=image_key,
+    )
+    db.session.add(msg)
+    db.session.commit()
+    notify_comment_added(complaint, current_user)
+    return jsonify({"message": _serialize_chat_message(msg, complaint, current_user)}), 201
+
+
+@complaints_bp.route("/<int:complaint_id>/chat/images/<int:comment_id>")
+@user_required
+def chat_image(complaint_id: int, comment_id: int):
+    """Serve a chat image strictly to the Student owner or targeted/assigned Faculty."""
+    complaint = db.session.get(Complaint, complaint_id)
+    if complaint is None:
+        abort(404)
+    if not _can_chat_in_complaint(complaint, current_user):
+        abort(403)
+    msg = ComplaintComment.query.filter_by(
+        comment_id=comment_id, complaint_id=complaint.complaint_id
+    ).first_or_404()
+    if not msg.image_key:
+        abort(404)
+    fetched = fetch_complaint_attachment(msg.image_key)
+    if fetched is None:
+        abort(404)
+    raw_bytes, content_type = fetched
+    return Response(
+        raw_bytes,
+        mimetype=content_type,
+        headers={"Cache-Control": "private, max-age=300"},
+    )
+
+
+@complaints_bp.route("/<int:complaint_id>/comments", methods=["POST"])
+@user_required
+def add_comment(complaint_id: int):
+    """Fallback form POST for Student <-> Faculty chat."""
+    complaint = db.session.get(Complaint, complaint_id)
+    if complaint is None:
+        abort(404)
+    if not _can_chat_in_complaint(complaint, current_user):
+        abort(403)
+    if complaint.status in ("Resolved", "Closed"):
+        flash("This complaint is completed and chat is closed.", "warning")
+        return redirect(url_for("complaints.detail", complaint_id=complaint_id))
+
+    body = request.form.get("body", "").strip()
+    if not body or len(body) < 1:
+        flash("Please enter a message before posting.", "danger")
     elif len(body) > 2000:
-        flash("Comment must not exceed 2,000 characters.", "danger")
+        flash("Message must not exceed 2,000 characters.", "danger")
     else:
         db.session.add(
             ComplaintComment(
@@ -428,13 +559,11 @@ def add_comment(complaint_id: int):
         )
         db.session.commit()
         notify_comment_added(complaint, current_user)
-        flash("Reply posted.", "success")
+        flash("Message sent.", "success")
 
-    if current_user.is_admin and complaint.user_id != current_user.user_id:
-        return redirect(url_for("admin.complaint_detail", complaint_id=complaint_id) + "#conversation")
     if current_user.is_faculty and complaint.user_id != current_user.user_id:
-        return redirect(url_for("faculty.complaint_detail", complaint_id=complaint_id) + "#conversation")
-    return redirect(url_for("complaints.detail", complaint_id=complaint_id) + "#conversation")
+        return redirect(url_for("faculty.complaint_detail", complaint_id=complaint_id))
+    return redirect(url_for("complaints.detail", complaint_id=complaint_id))
 
 
 @complaints_bp.route("/<int:complaint_id>/confirm-resolution", methods=["POST"])

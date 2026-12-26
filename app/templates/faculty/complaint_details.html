@@ -1,5 +1,5 @@
 {% extends "portal_base.html" %}
-{% from "_macros.html" import status_badge, priority_tag, sla_badge, conversation_panel %}
+{% from "_macros.html" import status_badge, priority_tag, sla_badge, chat_widget %}
 
 {% block title %}{{ complaint.reference_number }} — Faculty Desk{% endblock %}
 {% block topbar_title %}Complaint Details{% endblock %}
@@ -76,8 +76,6 @@
       </div>
     </section>
     {% endif %}
-
-    {{ conversation_panel(complaint, current_user) }}
 
     <section class="panel">
       <div class="panel-header">
@@ -209,4 +207,6 @@
     </section>
   </div>
 </div>
+
+{{ chat_widget(complaint, current_user) }}
 {% endblock %}

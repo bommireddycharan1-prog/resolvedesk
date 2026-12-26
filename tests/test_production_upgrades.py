@@ -183,33 +183,70 @@ def test_notifications_comments_sla_and_post_resolution(app, client):
         assert comp.is_overdue is True
         assert "Overdue" in (comp.sla_label or "")
 
-    # Student posts anonymous reply comment
-    r_cm = client.post(f"/complaints/{cid}/comments", data={"body": "Water is still dripping fast."}, follow_redirects=True)
-    assert r_cm.status_code == 200
-    assert b"You (Anonymous)" in r_cm.data
-    assert b"Water is still dripping fast." in r_cm.data
+    # Student sends chat message + image via live chat endpoint
+    import io
+    png_bytes = (
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+        b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0"
+        b"\x00\x00\x03\x01\x01\x00\x18\xdd\x8d\xb0\x00\x00\x00\x00IEND\xaeB`\x82"
+    )
+    r_cm = client.post(
+        f"/complaints/{cid}/chat/messages",
+        data={"body": "Water is still dripping fast.", "image": (io.BytesIO(png_bytes), "leak.png")},
+        content_type="multipart/form-data",
+    )
+    assert r_cm.status_code == 201
+    msg_json = r_cm.get_json()["message"]
+    assert msg_json["sender_name"] == "You (Anonymous)"
+    assert msg_json["image_url"] is not None
     client.post("/logout")
 
-    # Outsider student cannot post comment (403)
+    # Outsider student cannot access or post in chat (403)
     client.post("/login", data={"email": "outsider@sasi.ac.in", "password": "OutPass123"})
-    assert client.post(f"/complaints/{cid}/comments", data={"body": "Sneaky reply"}).status_code == 403
+    assert client.post(f"/complaints/{cid}/chat/messages", data={"body": "Sneaky reply"}).status_code == 403
+    assert client.get(f"/complaints/{cid}/chat/messages").status_code == 403
     client.post("/logout")
 
-    # Faculty sees anonymous comment (NO student name!), accepts, replies, and resolves
+    # Admin CANNOT access Student<->Faculty chat either (403)
+    client.post("/login", data={"email": "upgadmin@sasi.ac.in", "password": "AdminPass1"})
+    assert client.get(f"/complaints/{cid}/chat/messages").status_code == 403
+    assert client.post(f"/complaints/{cid}/chat/messages", data={"body": "Admin msg"}).status_code == 403
+    client.post("/logout")
+
+    # Faculty sees anonymous chat message + image (NO student name!), accepts, replies, and resolves
     client.post("/login", data={"email": "approvedfac@sasi.ac.in", "password": "FacPass123"})
     fac_view = client.get(f"/faculty/complaints/{cid}").data
     assert b"Overdue" in fac_view
-    assert b"Anonymous Student" in fac_view
-    assert b"Upgrade Student" not in fac_view
-    assert b"Water is still dripping fast." in fac_view
+    assert b"complaintChatWidget" in fac_view
+    fac_chat = client.get(f"/complaints/{cid}/chat/messages").get_json()["messages"]
+    assert len(fac_chat) == 1
+    assert fac_chat[0]["sender_name"] == "Anonymous Student"
+    assert fac_chat[0]["body"] == "Water is still dripping fast."
+    assert client.get(fac_chat[0]["image_url"]).status_code == 200
 
     client.post(f"/faculty/complaints/{cid}/accept")
-    client.post(f"/complaints/{cid}/comments", data={"body": "Technician dispatched now."})
+    client.post(f"/complaints/{cid}/chat/messages", data={"body": "Technician dispatched now."})
+    client.post("/logout")
+
+    # Student checks Progress Tracker BEFORE resolution: Step 1 (Submitted) AND Step 2 (Assigned) MUST be done!
+    client.post("/login", data={"email": "upgstu@sasi.ac.in", "password": "StuPass123"})
+    prog_html = client.get(f"/complaints/{cid}").data.decode("utf-8")
+    assert prog_html.count("stepper-step is-done") == 2
+    assert prog_html.count("stepper-step is-current") == 1
+    assert b"complaintChatWidget" in prog_html.encode("utf-8")
+    client.post("/logout")
+
+    # Faculty resolves -> chat MUST be automatically & permanently deleted from DB!
+    client.post("/login", data={"email": "approvedfac@sasi.ac.in", "password": "FacPass123"})
     client.post(
         f"/faculty/complaints/{cid}/status",
         data={"new_status": "Resolved", "resolution_notes": "Drain pipe cleared and tested."},
     )
     client.post("/logout")
+
+    with app.app_context():
+        from app.models import ComplaintComment
+        assert ComplaintComment.query.filter_by(complaint_id=cid).count() == 0
 
     # Admin triggers SLA check on another overdue complaint and verifies notification inbox
     with app.app_context():
@@ -241,7 +278,7 @@ def test_notifications_comments_sla_and_post_resolution(app, client):
     client.post("/login", data={"email": "upgstu@sasi.ac.in", "password": "StuPass123"})
     stu_detail = client.get(f"/complaints/{cid}").data
     assert b"Was your issue fixed?" in stu_detail
-    assert b"Technician dispatched now." in stu_detail
+    assert b"complaintChatWidget" not in stu_detail
 
     conf = client.post(
         f"/complaints/{cid}/confirm-resolution",
