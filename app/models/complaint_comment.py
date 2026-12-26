@@ -29,6 +29,7 @@ class ComplaintComment(db.Model):
     )
     body = db.Column(db.Text, nullable=False, default="")
     image_key = db.Column(db.String(255), nullable=True)
+    seen_at = db.Column(db.DateTime, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=_utcnow)
 
     complaint = db.relationship("Complaint", back_populates="comments")

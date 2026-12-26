@@ -546,17 +546,29 @@ def test_webrtc_voice_video_call_signaling_and_cleanup(app, client):
     ).status_code == 201
     client.post("/logout")
 
-    # Student polls status -> receives answer_sdp and faculty ICE candidate
+    # Student sends a message (initially is_seen == False), polls call status, then ends call -> call bubble appears in chat
     client.post("/login", data={"email": "upgstu@sasi.ac.in", "password": "StuPass123"})
+    client.post(f"/complaints/{cid}/chat/messages", data={"body": "Can you hear me?"})
+    before_seen = client.get(f"/complaints/{cid}/chat/messages").get_json()["messages"]
+    assert before_seen[-1]["is_seen"] is False
+
     stu_poll = client.get(f"/complaints/{cid}/call/status").get_json()
     assert stu_poll["call"]["status"] == "active"
     assert '"fake-answer"' in stu_poll["call"]["answer_sdp"]
     assert len(stu_poll["call"]["candidates"]) == 1
     assert stu_poll["call"]["candidates"][0]["candidate"] == "fac-ice-1"
+
+    end_res = client.post(f"/complaints/{cid}/call/{call_id}/end", json={"reason": "ended"})
+    assert end_res.status_code == 200
     client.post("/logout")
 
-    # Faculty resolves complaint -> all call sessions & ICE rows are permanently purged
+    # Faculty opens chat with mark_seen=1 -> student message becomes is_seen=True, and call bubble is in chat!
     client.post("/login", data={"email": "approvedfac@sasi.ac.in", "password": "FacPass123"})
+    fac_msgs = client.get(f"/complaints/{cid}/chat/messages?mark_seen=1").get_json()["messages"]
+    assert any(m["body"] == "Can you hear me?" and m["is_seen"] is True for m in fac_msgs)
+    assert any(m["is_call_event"] and m["body"].startswith("__CALL__|video|") for m in fac_msgs)
+
+    # Faculty resolves complaint -> all call sessions, ICE rows & chat/call bubbles are permanently purged
     client.post(
         f"/faculty/complaints/{cid}/status",
         data={"new_status": "Resolved", "resolution_notes": "HDMI cable replaced."},
@@ -564,7 +576,8 @@ def test_webrtc_voice_video_call_signaling_and_cleanup(app, client):
     client.post("/logout")
 
     with app.app_context():
-        from app.models import ComplaintCallIce, ComplaintCallSession
+        from app.models import ComplaintCallIce, ComplaintCallSession, ComplaintComment
         assert ComplaintCallSession.query.filter_by(complaint_id=cid).count() == 0
         assert ComplaintCallIce.query.filter_by(call_id=call_id).count() == 0
+        assert ComplaintComment.query.filter_by(complaint_id=cid).count() == 0
 

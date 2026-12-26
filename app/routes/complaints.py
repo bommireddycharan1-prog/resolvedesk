@@ -440,12 +440,17 @@ def _serialize_chat_message(msg: ComplaintComment, complaint: Complaint, viewer:
     else:
         sender_name = "You" if is_mine else (msg.author.full_name if msg.author else "User")
         sender_role = msg.author.role_label if msg.author else ""
+    raw_body = msg.body or ""
+    is_call_event = raw_body.startswith("__CALL__|")
     return {
         "comment_id": msg.comment_id,
         "is_mine": is_mine,
+        "is_call_event": is_call_event,
+        "is_seen": bool(msg.seen_at),
+        "seen_at": msg.seen_at.strftime("%I:%M %p") if msg.seen_at else None,
         "sender_name": sender_name,
         "sender_role": sender_role,
-        "body": msg.body or "",
+        "body": raw_body,
         "image_url": (
             url_for("complaints.chat_image", complaint_id=complaint.complaint_id, comment_id=msg.comment_id)
             if msg.image_key
@@ -468,6 +473,18 @@ def chat_messages(complaint_id: int):
     is_completed = complaint.status in ("Resolved", "Closed")
 
     if request.method == "GET":
+        if not is_completed and request.args.get("mark_seen") == "1":
+            now_seen = _utcnow_naive()
+            unseen = ComplaintComment.query.filter(
+                ComplaintComment.complaint_id == complaint.complaint_id,
+                ComplaintComment.author_id != current_user.user_id,
+                ComplaintComment.seen_at.is_(None),
+            ).all()
+            if unseen:
+                for u_msg in unseen:
+                    u_msg.seen_at = now_seen
+                db.session.commit()
+
         msgs = (
             ComplaintComment.query.options(db.joinedload(ComplaintComment.author))
             .filter_by(complaint_id=complaint.complaint_id)
@@ -558,6 +575,18 @@ def _get_ice_servers() -> list[dict]:
     return servers
 
 
+def _log_call_event(session: ComplaintCallSession, label: str) -> None:
+    """Record a call summary bubble inside the complaint chat timeline."""
+    db.session.add(
+        ComplaintComment(
+            complaint_id=session.complaint_id,
+            author_id=session.caller_id,
+            body=f"__CALL__|{session.call_type}|{label}",
+            seen_at=_utcnow_naive(),
+        )
+    )
+
+
 def _expire_stale_calls(complaint_id: int) -> None:
     cutoff = _utcnow_naive() - timedelta(seconds=60)
     stale = ComplaintCallSession.query.filter(
@@ -570,6 +599,7 @@ def _expire_stale_calls(complaint_id: int) -> None:
         for row in stale:
             row.status = "missed"
             row.ended_at = now
+            _log_call_event(row, "Missed")
         db.session.commit()
 
 
@@ -793,8 +823,17 @@ def call_end(complaint_id: int, call_id: int):
         reason = "ended"
 
     if session.status in ("ringing", "active"):
-        session.status = "declined" if (reason == "declined" and session.status == "ringing") else "ended"
+        was_ringing = session.status == "ringing"
+        session.status = "declined" if (reason == "declined" and was_ringing) else "ended"
         session.ended_at = _utcnow_naive()
+        if session.status == "declined":
+            _log_call_event(session, "Declined")
+        elif session.answered_at:
+            secs = max(0, int((session.ended_at - session.answered_at).total_seconds()))
+            mins, rem = divmod(secs, 60)
+            _log_call_event(session, f"{mins:02d}:{rem:02d}")
+        else:
+            _log_call_event(session, "No answer")
         db.session.commit()
     return jsonify({"call_id": session.call_id, "status": session.status})
 
