@@ -24,6 +24,7 @@ def _safe_create_notification(
     title: str,
     message: str,
     complaint_id: int | None = None,
+    is_call: bool = False,
 ) -> None:
     try:
         db.session.add(
@@ -46,6 +47,7 @@ def _safe_create_notification(
             title=title,
             message=message,
             complaint_id=complaint_id,
+            is_call=is_call,
         )
     except Exception as exc:
         logger.warning("Push dispatch skipped: %s", type(exc).__name__)
@@ -157,6 +159,7 @@ def notify_incoming_call(complaint, caller: User) -> None:
             complaint_id=complaint.complaint_id,
             title=f"Incoming voice call · {complaint.reference_number}",
             message=f"{caller_label} is calling you about '{complaint.title}'. Tap to answer.",
+            is_call=True,
         )
 
 

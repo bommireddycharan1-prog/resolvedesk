@@ -32,7 +32,14 @@
   </div>
 </div>
 
-<div class="push-status-bar" id="pushStatusHint">Get instant phone &amp; desktop alerts like WhatsApp — even when the browser is closed.</div>
+<div class="push-status-row">
+  <div class="push-status-bar" id="pushStatusHint">Get instant phone &amp; desktop alerts like WhatsApp — even when the browser is closed.</div>
+  <div class="alert-mode-group" role="group" aria-label="In-app call and alert mode">
+    <button type="button" class="alert-mode-btn" data-alert-mode="ring">Ring</button>
+    <button type="button" class="alert-mode-btn" data-alert-mode="vibrate">Vibrate</button>
+    <button type="button" class="alert-mode-btn" data-alert-mode="silent">Silent</button>
+  </div>
+</div>
 
 <section class="panel">
   {% if notifications %}

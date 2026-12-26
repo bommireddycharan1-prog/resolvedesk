@@ -30,20 +30,54 @@
   }
   document.addEventListener("pointerdown", unlockChime, { once: true });
 
-  function playNotifChime() {
-    if (document.hidden) return;
+  function getAlertMode() {
     try {
-      if (localStorage.getItem("resolvedesk_ring_muted") === "1") return;
+      const m = localStorage.getItem("resolvedesk_alert_mode");
+      if (m === "ring" || m === "vibrate" || m === "silent") return m;
+      return localStorage.getItem("resolvedesk_ring_muted") === "1" ? "silent" : "ring";
+    } catch (e) {
+      return "ring";
+    }
+  }
+
+  function setAlertMode(mode) {
+    try {
+      localStorage.setItem("resolvedesk_alert_mode", mode);
+      localStorage.setItem("resolvedesk_ring_muted", mode === "silent" ? "1" : "0");
+    } catch (e) {}
+    syncAlertModeUI();
+  }
+
+  function syncAlertModeUI() {
+    const mode = getAlertMode();
+    document.querySelectorAll("[data-alert-mode]").forEach(function (btn) {
+      btn.classList.toggle("is-selected", btn.dataset.alertMode === mode);
+    });
+  }
+
+  function playNotifChime(isCall) {
+    if (document.hidden) return;
+    const mode = getAlertMode();
+    if (mode === "silent") return;
+    if (mode === "vibrate") {
+      try { if (navigator.vibrate) navigator.vibrate(isCall ? [420, 180, 420, 180, 420] : [160, 80, 160]); } catch (e) {}
+      return;
+    }
+    try {
+      if (navigator.vibrate) navigator.vibrate(isCall ? [420, 180, 420] : [120]);
       unlockChime();
       if (!notifAudioCtx) return;
       const t0 = notifAudioCtx.currentTime;
-      [[659.25, 0, 0.22], [987.77, 0.11, 0.34]].forEach(function (pair) {
+      const notes = isCall
+        ? [[523.25, 0, 0.7], [659.25, 0.18, 0.75], [783.99, 0.36, 0.9]]
+        : [[659.25, 0, 0.22], [987.77, 0.11, 0.34]];
+      notes.forEach(function (pair) {
         const osc = notifAudioCtx.createOscillator();
         const gain = notifAudioCtx.createGain();
         osc.type = "sine";
         osc.frequency.setValueAtTime(pair[0], t0 + pair[1]);
         gain.gain.setValueAtTime(0.0001, t0 + pair[1]);
-        gain.gain.linearRampToValueAtTime(0.14, t0 + pair[1] + 0.02);
+        gain.gain.linearRampToValueAtTime(isCall ? 0.2 : 0.14, t0 + pair[1] + 0.03);
         gain.gain.exponentialRampToValueAtTime(0.0001, t0 + pair[1] + pair[2]);
         osc.connect(gain);
         gain.connect(notifAudioCtx.destination);
@@ -54,8 +88,9 @@
   }
 
   function showToast(item) {
+    const isCall = Boolean(item.title && item.title.indexOf("Incoming voice call") === 0);
     const el = document.createElement("div");
-    el.className = "rd-toast";
+    el.className = isCall ? "rd-toast is-call" : "rd-toast";
     el.setAttribute("role", "status");
     const link = document.createElement("a");
     link.href = item.url || "/notifications/";
@@ -71,6 +106,15 @@
 
     link.appendChild(titleEl);
     link.appendChild(msgEl);
+    el.appendChild(link);
+
+    if (isCall) {
+      const answerBtn = document.createElement("a");
+      answerBtn.href = item.url || "/notifications/";
+      answerBtn.className = "rd-toast-answer";
+      answerBtn.textContent = "Answer";
+      el.appendChild(answerBtn);
+    }
 
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";
@@ -82,14 +126,13 @@
       setTimeout(function () { el.remove(); }, 220);
     });
 
-    el.appendChild(link);
     el.appendChild(closeBtn);
     toastStack.appendChild(el);
     requestAnimationFrame(function () { el.classList.add("is-visible"); });
     setTimeout(function () {
       el.classList.remove("is-visible");
       setTimeout(function () { el.remove(); }, 220);
-    }, 6500);
+    }, isCall ? 25000 : 6500);
   }
 
   function updateTabAndBellBadge(count) {
@@ -122,7 +165,10 @@
       }
       if (Array.isArray(data.items) && data.items.length > 0) {
         lastNotifId = Math.max(lastNotifId, Number(data.max_id) || 0);
-        playNotifChime();
+        const hasCall = data.items.some(function (it) {
+          return it.title && it.title.indexOf("Incoming voice call") === 0;
+        });
+        playNotifChime(hasCall);
         data.items.forEach(function (item) {
           showToast(item);
         });
@@ -286,6 +332,12 @@
   // Wire buttons on Notifications page
   document.addEventListener("DOMContentLoaded", function () {
     registerSW();
+    syncAlertModeUI();
+    document.querySelectorAll("[data-alert-mode]").forEach(function (mBtn) {
+      mBtn.addEventListener("click", function () {
+        setAlertMode(mBtn.dataset.alertMode);
+      });
+    });
     const btn = document.getElementById("pushToggleBtn");
     const testBtn = document.getElementById("pushTestBtn");
     if (btn) {

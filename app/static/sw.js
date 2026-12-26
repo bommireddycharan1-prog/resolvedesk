@@ -1,4 +1,4 @@
-/* ResolveDesk Service Worker — Background Web Push (VAPID) Alerts */
+/* ResolveDesk Service Worker — Background Web Push (VAPID) & Incoming Call Alerts */
 self.addEventListener("install", function () {
   self.skipWaiting();
 });
@@ -15,6 +15,7 @@ self.addEventListener("push", function (event) {
     data = { title: "ResolveDesk", body: event.data ? event.data.text() : "New portal update." };
   }
 
+  const isCall = Boolean(data.is_call);
   const title = data.title || "ResolveDesk";
   const options = {
     body: data.body || "You have a new notification.",
@@ -22,8 +23,10 @@ self.addEventListener("push", function (event) {
     badge: data.badge || "/static/images/icon-192.png",
     tag: data.tag || "resolvedesk-alert",
     renotify: true,
-    vibrate: [150, 80, 150],
-    data: { url: data.url || "/notifications/" },
+    requireInteraction: isCall || Boolean(data.requireInteraction),
+    vibrate: isCall ? [450, 180, 450, 180, 450] : [160, 80, 160],
+    actions: Array.isArray(data.actions) ? data.actions : [],
+    data: { url: data.url || "/notifications/", is_call: isCall },
   };
 
   event.waitUntil(self.registration.showNotification(title, options));
@@ -31,6 +34,9 @@ self.addEventListener("push", function (event) {
 
 self.addEventListener("notificationclick", function (event) {
   event.notification.close();
+  if (event.action === "decline") {
+    return;
+  }
   const targetUrl = (event.notification.data && event.notification.data.url) || "/notifications/";
 
   event.waitUntil(

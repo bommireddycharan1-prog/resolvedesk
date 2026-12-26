@@ -769,22 +769,31 @@
     const declineBtn = document.getElementById("callDeclineBtn");
     const ringMuteBtn = document.getElementById("callRingMuteBtn");
 
-    function isRingMuted() {
-      try { return localStorage.getItem("resolvedesk_ring_muted") === "1"; } catch (e) { return false; }
+    function getAlertMode() {
+      try {
+        const m = localStorage.getItem("resolvedesk_alert_mode");
+        if (m === "ring" || m === "vibrate" || m === "silent") return m;
+        return localStorage.getItem("resolvedesk_ring_muted") === "1" ? "silent" : "ring";
+      } catch (e) {
+        return "ring";
+      }
     }
     function syncRingMuteBtn() {
       if (!ringMuteBtn) return;
-      const muted = isRingMuted();
-      ringMuteBtn.textContent = muted ? "Unmute" : "Silence";
-      ringMuteBtn.setAttribute("aria-pressed", muted ? "true" : "false");
+      const m = getAlertMode();
+      ringMuteBtn.textContent = m === "ring" ? "Ring" : (m === "vibrate" ? "Vibrate" : "Silent");
+      ringMuteBtn.title = "Alert mode: " + m + " (tap to switch Ring / Vibrate / Silent)";
+      ringMuteBtn.setAttribute("aria-pressed", m !== "ring" ? "true" : "false");
     }
     syncRingMuteBtn();
     if (ringMuteBtn) {
       ringMuteBtn.addEventListener("click", function () {
         try {
-          const next = !isRingMuted();
-          localStorage.setItem("resolvedesk_ring_muted", next ? "1" : "0");
-          if (next) stopRingtone();
+          const cur = getAlertMode();
+          const next = cur === "ring" ? "vibrate" : (cur === "vibrate" ? "silent" : "ring");
+          localStorage.setItem("resolvedesk_alert_mode", next);
+          localStorage.setItem("resolvedesk_ring_muted", next === "silent" ? "1" : "0");
+          if (next !== "ring") stopRingtone();
           syncRingMuteBtn();
         } catch (e) {}
       });
@@ -850,22 +859,22 @@
       stopRingtone();
       ringKindActive = kind;
       function tick() {
+        const mode = getAlertMode();
         if (kind === "incoming") {
-          // Never force Web Audio sound when phone/tab is hidden (OS Push respects Silent/DND!)
-          if (document.hidden || isRingMuted()) {
-            try {
-              if (!document.hidden && navigator.vibrate) navigator.vibrate([260, 140, 260]);
-            } catch (e) {}
+          // Never force Web Audio sound when phone/tab is hidden (OS Push handles Silent/DND)
+          if (document.hidden || mode === "silent") return;
+          if (mode === "vibrate") {
+            try { if (navigator.vibrate) navigator.vibrate([400, 180, 400]); } catch (e) {}
             return;
           }
-          try { if (navigator.vibrate) navigator.vibrate([260, 140, 260]); } catch (e) {}
+          try { if (navigator.vibrate) navigator.vibrate([400, 180, 400]); } catch (e) {}
           // Serene major-9th harp chime (C5 - E5 - G5 - B5)
           playCalmNote(523.25, 0.00, 1.35, 0.24);
           playCalmNote(659.25, 0.22, 1.35, 0.22);
           playCalmNote(783.99, 0.44, 1.45, 0.25);
           playCalmNote(987.77, 0.68, 1.60, 0.18);
         } else {
-          if (document.hidden || isRingMuted()) return;
+          if (document.hidden || mode !== "ring") return;
           // Gentle, calming soft ringback pulse (C5 + G5 soft fifth)
           playCalmNote(523.25, 0.00, 1.05, 0.09);
           playCalmNote(783.99, 0.00, 1.05, 0.06);
@@ -1085,7 +1094,10 @@
         return;
       }
       try {
-        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        localStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          video: false,
+        });
       } catch (err) {
         alert("Could not access microphone. Please allow microphone permission.");
         return;
@@ -1138,7 +1150,10 @@
       }
       const callId = incomingOffer.call_id;
       try {
-        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        localStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          video: false,
+        });
       } catch (err) {
         alert("Could not access microphone. Please allow microphone permission.");
         return;

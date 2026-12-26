@@ -49,15 +49,29 @@ def resolve_notification_url(user: User | None, complaint_id: int | None) -> str
     return f"/complaints/{complaint_id}"
 
 
-def _build_payload(title: str, message: str, url: str, tag: str | None = None) -> str:
-    data = {
+def _build_payload(
+    title: str,
+    message: str,
+    url: str,
+    tag: str | None = None,
+    *,
+    is_call: bool = False,
+) -> str:
+    data: dict = {
         "title": (title or "ResolveDesk")[:100],
         "body": (message or "")[:240],
         "url": url or "/notifications/",
         "tag": tag or "resolvedesk-alert",
         "icon": "/static/images/icon-192.png",
         "badge": "/static/images/icon-192.png",
+        "is_call": bool(is_call),
     }
+    if is_call:
+        data["requireInteraction"] = True
+        data["actions"] = [
+            {"action": "answer", "title": "Answer"},
+            {"action": "decline", "title": "Dismiss"},
+        ]
     return json.dumps(data, ensure_ascii=False)
 
 
@@ -68,6 +82,7 @@ def send_push_to_user(
     message: str,
     complaint_id: int | None = None,
     url: str | None = None,
+    is_call: bool = False,
 ) -> int:
     """Send a Web Push notification to all subscribed devices for `user_id`.
 
@@ -89,10 +104,11 @@ def send_push_to_user(
 
     target_user = db.session.get(User, user_id)
     click_url = url or resolve_notification_url(target_user, complaint_id)
-    tag = f"cmp-{complaint_id}" if complaint_id else "resolvedesk-general"
-    payload = _build_payload(title=title, message=message, url=click_url, tag=tag)
+    tag = f"cmp-call-{complaint_id}" if (is_call and complaint_id) else (f"cmp-{complaint_id}" if complaint_id else "resolvedesk-general")
+    payload = _build_payload(title=title, message=message, url=click_url, tag=tag, is_call=is_call)
     priv_key = get_vapid_private_key()
     subject = get_vapid_subject()
+    extra_headers = {"Urgency": "high"} if is_call else {}
 
     sent = 0
     stale_ids: list[int] = []
@@ -107,7 +123,8 @@ def send_push_to_user(
                 data=payload,
                 vapid_private_key=priv_key,
                 vapid_claims={"sub": subject},
-                ttl=86400,
+                headers=extra_headers or None,
+                ttl=60 if is_call else 86400,
                 timeout=8,
             )
             sent += 1
