@@ -1613,6 +1613,46 @@
   background-color: var(--bg-muted);
   transform: scale(1.18);
 }
+.chat-react-more-btn {
+  font-size: 1rem !important;
+  font-weight: 600;
+  color: var(--text-heading);
+  background-color: var(--bg-muted) !important;
+}
+.chat-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 2px;
+  max-height: 196px;
+  overflow-y: auto;
+  padding: 6px;
+  overscroll-behavior: contain;
+}
+.chat-emoji-grid button {
+  background: none;
+  border: none;
+  border-radius: 6px;
+  width: 32px;
+  height: 32px;
+  font-size: 1.15rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.chat-emoji-grid button:hover {
+  background-color: var(--bg-subtle);
+}
+.chat-msg-deleted {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-style: italic;
+  color: var(--text-muted) !important;
+  background-color: var(--bg-subtle) !important;
+  border-color: var(--border-subtle) !important;
+  padding-right: 12px !important;
+}
 .chat-menu-items {
   display: flex;
   flex-direction: column;

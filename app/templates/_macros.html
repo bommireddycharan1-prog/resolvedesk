@@ -143,9 +143,6 @@
         <button type="button" class="chat-close-btn" id="chatMaxBtn" title="Maximize chat" aria-label="Maximize chat">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
         </button>
-        <button type="button" class="chat-close-btn" id="chatMinBtn" title="Minimize chat" aria-label="Minimize chat">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        </button>
         <button type="button" class="chat-close-btn" id="chatCloseBtn" title="Close chat" aria-label="Close chat">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
@@ -167,8 +164,9 @@
     </div>
 
     <div class="call-stage" id="callStage" style="display:none;">
+      <audio id="callRemoteAudio" autoplay playsinline></audio>
       <div class="call-media-box" id="callMediaBox">
-        <video id="callRemoteVideo" autoplay playsinline></video>
+        <video id="callRemoteVideo" autoplay playsinline muted></video>
         <video id="callLocalVideo" autoplay playsinline muted></video>
         <div class="call-audio-badge" id="callAudioBadge">
           <div class="call-avatar-ring">
@@ -218,7 +216,9 @@
         <button type="button" data-emoji="😮" aria-label="Surprised">😮</button>
         <button type="button" data-emoji="😢" aria-label="Sad">😢</button>
         <button type="button" data-emoji="🙏" aria-label="Thanks">🙏</button>
+        <button type="button" class="chat-react-more-btn" id="chatReactMoreBtn" aria-label="More emojis" title="More emojis">+</button>
       </div>
+      <div class="chat-emoji-grid" id="chatEmojiGrid" style="display:none;"></div>
       <div class="chat-menu-items">
         <button type="button" id="chatMenuReply">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
@@ -276,7 +276,6 @@
     const fab = document.getElementById("chatFabBtn");
     const fabCount = document.getElementById("chatFabCount");
     const drawer = document.getElementById("chatDrawer");
-    const minBtn = document.getElementById("chatMinBtn");
     const maxBtn = document.getElementById("chatMaxBtn");
     const closeBtn = document.getElementById("chatCloseBtn");
     const listEl = document.getElementById("chatMessages");
@@ -286,6 +285,22 @@
     const pinUnpin = document.getElementById("chatPinUnpin");
     const msgMenu = document.getElementById("chatMsgMenu");
     const reactBar = document.getElementById("chatReactBar");
+    const reactMoreBtn = document.getElementById("chatReactMoreBtn");
+    const emojiGrid = document.getElementById("chatEmojiGrid");
+    const menuItemsBox = msgMenu.querySelector(".chat-menu-items");
+    const ALL_EMOJIS = [
+      "😀","😁","😂","🤣","😃","😄","😅","😆","😉","😊","😋","😎","😍","🥰","😘","😗","😙","😚","🙂","🤗",
+      "🤩","🤔","🫡","🤨","😐","😑","😶","🙄","😏","😣","😥","😮","🤐","😯","😪","😫","🥱","😴","😌","😛",
+      "😜","😝","🤤","😒","😓","😔","😕","🙃","🫠","🤑","😲","🙁","😖","😞","😟","😤","😢","😭","😦","😧",
+      "😨","😩","🤯","😬","😰","😱","🥵","🥶","😳","🤪","😵","😡","😠","🤬","😷","🤒","🤕","🤢","🤮","🤧",
+      "👍","👎","👏","🙌","👐","🤲","🤝","🙏","✌️","🤞","🤟","🤘","👌","🤌","🤏","👈","👉","👆","👇","☝️",
+      "✋","🤚","🖐️","🖖","👋","🤙","💪","🦾","🫶","❤️","🧡","💛","💚","💙","💜","🖤","🤍","🤎","💔","❣️",
+      "💕","💞","💓","💗","💖","💘","💝","🔥","⭐","🌟","✨","💫","🎉","🎊","🎯","✅","❌","⚠️","❓","❗",
+      "💯","📌","📍","📎","📝","📚","💻","📱","📞","📹","⏰","🕒","💡","🔧","🛠️","🚀","🎓","🏫","🇮🇳","☕"
+    ];
+    emojiGrid.innerHTML = ALL_EMOJIS.map(function (em) {
+      return '<button type="button" data-emoji="' + em + '">' + em + '</button>';
+    }).join("");
     const menuReply = document.getElementById("chatMenuReply");
     const menuCopy = document.getElementById("chatMenuCopy");
     const menuPin = document.getElementById("chatMenuPin");
@@ -312,12 +327,16 @@
 
     function closeMsgMenu() {
       msgMenu.style.display = "none";
+      emojiGrid.style.display = "none";
+      if (menuItemsBox) menuItemsBox.style.display = "flex";
       activeMenuMsg = null;
     }
 
     function openMsgMenu(msg, anchorEl) {
-      if (!msg || msg.is_call_event) return;
+      if (!msg || msg.is_call_event || msg.is_deleted) return;
       activeMenuMsg = msg;
+      emojiGrid.style.display = "none";
+      if (menuItemsBox) menuItemsBox.style.display = "flex";
       menuPinLabel.textContent = msg.is_pinned ? "Unpin" : "Pin";
       menuDelete.style.display = msg.is_mine ? "flex" : "none";
       menuCopy.style.display = msg.body ? "flex" : "none";
@@ -366,6 +385,21 @@
         loadMessages();
       } catch (e) {}
     }
+
+    reactMoreBtn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      const showGrid = emojiGrid.style.display === "none";
+      emojiGrid.style.display = showGrid ? "grid" : "none";
+      if (menuItemsBox) menuItemsBox.style.display = showGrid ? "none" : "flex";
+    });
+
+    emojiGrid.addEventListener("click", function (e) {
+      const btn = e.target.closest("button[data-emoji]");
+      if (!btn || !activeMenuMsg) return;
+      const cid = activeMenuMsg.comment_id;
+      closeMsgMenu();
+      postChatAction(cid, "react", { emoji: btn.dataset.emoji });
+    });
 
     reactBar.addEventListener("click", function (e) {
       const btn = e.target.closest("button[data-emoji]");
@@ -459,7 +493,7 @@
 
     function renderMessages(messages) {
       const unreadCount = messages.filter(function (m) {
-        return !m.is_mine && !m.is_call_event && !m.is_seen;
+        return !m.is_mine && !m.is_call_event && !m.is_deleted && !m.is_seen;
       }).length;
       if (unreadCount > 0 && !drawer.classList.contains("is-open")) {
         fabCount.textContent = String(unreadCount);
@@ -472,7 +506,7 @@
       let latestPinned = null;
       messages.forEach(function (m) {
         messagesById[String(m.comment_id)] = m;
-        if (m.is_pinned && !m.is_call_event) latestPinned = m;
+        if (m.is_pinned && !m.is_call_event && !m.is_deleted) latestPinned = m;
       });
       if (latestPinned) {
         pinnedMsgId = latestPinned.comment_id;
@@ -507,6 +541,19 @@
           return (
             '<div class="chat-call-event">' +
               '<span class="chat-call-pill">' + cIcon + '<span>' + escapeHtml(cType + " \u00b7 " + cLabel) + '</span><span class="chat-call-pill-time">' + escapeHtml(m.time) + '</span></span>' +
+            '</div>'
+          );
+        }
+        if (m.is_deleted) {
+          const dCls = m.is_mine ? "chat-msg is-mine is-deleted" : "chat-msg is-deleted";
+          const dLabel = m.is_mine ? "You deleted this message" : "This message was deleted";
+          return (
+            '<div class="' + dCls + '" data-comment-id="' + m.comment_id + '">' +
+              '<div class="chat-msg-meta"><span>' + escapeHtml(m.sender_name) + '</span><span>' + escapeHtml(m.time) + '</span></div>' +
+              '<div class="chat-msg-bubble chat-msg-deleted">' +
+                '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>' +
+                '<span>' + dLabel + '</span>' +
+              '</div>' +
             '</div>'
           );
         }
@@ -591,7 +638,6 @@
     pollTimer = setInterval(loadMessages, 6000);
 
     fab.addEventListener("click", openDrawer);
-    minBtn.addEventListener("click", closeDrawer);
     maxBtn.addEventListener("click", function () {
       const isMax = drawer.classList.toggle("is-maximized");
       maxBtn.title = isMax ? "Restore size" : "Maximize chat";
@@ -681,6 +727,7 @@
 
     const callStage = document.getElementById("callStage");
     const callMediaBox = document.getElementById("callMediaBox");
+    const remoteAudio = document.getElementById("callRemoteAudio");
     const remoteVideo = document.getElementById("callRemoteVideo");
     const localVideo = document.getElementById("callLocalVideo");
     const audioBadge = document.getElementById("callAudioBadge");
@@ -697,25 +744,42 @@
     let ringLoopTimer = null;
     let ringKindActive = null;
 
-    function playToneBurst(freqs, durationMs, gainVal) {
+    function unlockAudio() {
       try {
         const AudioCtor = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtor) return;
         if (!ringCtx) ringCtx = new AudioCtor();
-        if (ringCtx.state === "suspended") ringCtx.resume();
+        if (ringCtx.state === "suspended") ringCtx.resume().catch(function () {});
+      } catch (e) {}
+    }
+    document.addEventListener("pointerdown", unlockAudio, { once: true });
+    document.addEventListener("keydown", unlockAudio, { once: true });
+
+    function playToneBurst(freqs, durationMs, gainVal, waveType) {
+      try {
+        unlockAudio();
+        if (!ringCtx) return;
         const now = ringCtx.currentTime;
+        const dur = durationMs / 1000;
         const gain = ringCtx.createGain();
         gain.gain.setValueAtTime(0.001, now);
-        gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.03);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + durationMs / 1000);
+        gain.gain.linearRampToValueAtTime(gainVal, now + 0.02);
+        gain.gain.setValueAtTime(gainVal, now + Math.max(0.04, dur - 0.04));
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
         gain.connect(ringCtx.destination);
         freqs.forEach(function (f) {
-          const osc = ringCtx.createOscillator();
-          osc.type = "sine";
-          osc.frequency.setValueAtTime(f, now);
-          osc.connect(gain);
-          osc.start(now);
-          osc.stop(now + durationMs / 1000);
+          const osc1 = ringCtx.createOscillator();
+          osc1.type = waveType || "triangle";
+          osc1.frequency.setValueAtTime(f, now);
+          osc1.connect(gain);
+          osc1.start(now);
+          osc1.stop(now + dur);
+          const osc2 = ringCtx.createOscillator();
+          osc2.type = "sine";
+          osc2.frequency.setValueAtTime(f * 2, now);
+          osc2.connect(gain);
+          osc2.start(now);
+          osc2.stop(now + dur);
         });
       } catch (e) {}
     }
@@ -726,16 +790,19 @@
       ringKindActive = kind;
       function tick() {
         if (kind === "incoming") {
-          playToneBurst([523.25, 659.25], 450, 0.09);
+          playToneBurst([523.25, 659.25], 420, 0.48, "triangle");
           setTimeout(function () {
-            if (ringKindActive === "incoming") playToneBurst([587.33, 783.99], 550, 0.09);
-          }, 520);
+            if (ringKindActive === "incoming") playToneBurst([659.25, 783.99], 480, 0.52, "triangle");
+          }, 470);
+          setTimeout(function () {
+            if (ringKindActive === "incoming") playToneBurst([523.25, 783.99], 460, 0.48, "triangle");
+          }, 1020);
         } else {
-          playToneBurst([440, 480], 750, 0.045);
+          playToneBurst([440, 480], 820, 0.2, "sine");
         }
       }
       tick();
-      ringLoopTimer = setInterval(tick, kind === "incoming" ? 2400 : 3000);
+      ringLoopTimer = setInterval(tick, kind === "incoming" ? 2100 : 2800);
     }
 
     function stopRingtone() {
@@ -746,15 +813,26 @@
       }
     }
 
-    let iceServers = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
+    let iceServers = [
+      {
+        urls: [
+          "stun:stun.l.google.com:19302",
+          "stun:stun1.l.google.com:19302",
+          "stun:stun2.l.google.com:19302",
+          "stun:global.stun.twilio.com:3478",
+        ],
+      },
+    ];
     let pc = null;
     let localStream = null;
+    let remoteStream = null;
     let activeCallId = null;
     let activeCallType = "audio";
     let isCallerRole = false;
     let answerApplied = false;
     let afterIceId = 0;
     let pendingLocalIce = [];
+    let pendingRemoteIce = [];
     let incomingOffer = null;
     let callTimerInt = null;
     let callSeconds = 0;
@@ -806,13 +884,16 @@
         try { pc.close(); } catch (e) {}
         pc = null;
       }
+      if (remoteAudio) remoteAudio.srcObject = null;
       remoteVideo.srcObject = null;
       localVideo.srcObject = null;
+      remoteStream = null;
       activeCallId = null;
       isCallerRole = false;
       answerApplied = false;
       afterIceId = 0;
       pendingLocalIce = [];
+      pendingRemoteIce = [];
       incomingOffer = null;
       isMuted = false;
       isCamOff = false;
@@ -851,8 +932,31 @@
       } catch (e) {}
     }
 
+    async function flushPendingRemoteIce() {
+      if (!pc || !pc.remoteDescription || !pc.remoteDescription.type) return;
+      const queued = pendingRemoteIce.slice();
+      pendingRemoteIce = [];
+      for (const cand of queued) {
+        try {
+          await pc.addIceCandidate(new RTCIceCandidate(cand));
+        } catch (e) {}
+      }
+    }
+
     function createPeerConnection(callType) {
-      const conn = new RTCPeerConnection({ iceServers: iceServers });
+      remoteStream = new MediaStream();
+      if (remoteAudio) {
+        remoteAudio.srcObject = remoteStream;
+        remoteAudio.muted = false;
+        remoteAudio.volume = 1.0;
+      }
+      remoteVideo.srcObject = remoteStream;
+      remoteVideo.muted = true;
+
+      const conn = new RTCPeerConnection({
+        iceServers: iceServers,
+        iceCandidatePoolSize: 2,
+      });
       if (localStream) {
         localStream.getTracks().forEach(function (track) {
           conn.addTrack(track, localStream);
@@ -860,7 +964,19 @@
       }
       conn.ontrack = function (ev) {
         if (ev.streams && ev.streams[0]) {
-          remoteVideo.srcObject = ev.streams[0];
+          ev.streams[0].getTracks().forEach(function (tr) {
+            if (!remoteStream.getTracks().some(function (x) { return x.id === tr.id; })) {
+              remoteStream.addTrack(tr);
+            }
+          });
+        } else if (ev.track) {
+          remoteStream.addTrack(ev.track);
+        }
+        if (remoteAudio) remoteAudio.play().catch(function () {});
+        if (callType === "video") {
+          remoteVideo.play().then(function () {
+            audioBadge.style.display = "none";
+          }).catch(function () {});
         }
       };
       conn.onicecandidate = function (ev) {
@@ -872,13 +988,31 @@
           pendingLocalIce.push(candJson);
         }
       };
+      function handleConnected() {
+        stopRingtone();
+        if (!callTimerInt) startCallClock();
+        if (remoteAudio) remoteAudio.play().catch(function () {});
+        if (callType === "video") {
+          remoteVideo.play().catch(function () {});
+          audioBadge.style.display = "none";
+        }
+      }
+      conn.oniceconnectionstatechange = function () {
+        const s = conn.iceConnectionState;
+        if (s === "connected" || s === "completed") {
+          handleConnected();
+        } else if (s === "checking") {
+          if (!callTimerInt) callStatusText.textContent = "Connecting media...";
+        } else if (s === "failed") {
+          callStatusText.textContent = "Network blocked direct call (TURN needed)";
+        }
+      };
       conn.onconnectionstatechange = function () {
         if (conn.connectionState === "connected") {
-          if (!callTimerInt) startCallClock();
-          if (callType === "video") {
-            audioBadge.style.display = "none";
-          }
-        } else if (conn.connectionState === "failed" || conn.connectionState === "disconnected") {
+          handleConnected();
+        } else if (conn.connectionState === "failed") {
+          callStatusText.textContent = "Network blocked direct call (TURN needed)";
+        } else if (conn.connectionState === "disconnected") {
           endCurrentCall("ended", "Connection lost");
         }
       };
@@ -982,7 +1116,9 @@
       stopRingtone();
       if (callType === "video") {
         localVideo.srcObject = localStream;
+        localVideo.play().catch(function () {});
       }
+      unlockAudio();
       showCallStage(callType, "Connecting...");
       activeCallId = callId;
       isCallerRole = false;
@@ -990,6 +1126,7 @@
 
       pc = createPeerConnection(callType);
       await pc.setRemoteDescription(new RTCSessionDescription(JSON.parse(incomingOffer.offer_sdp)));
+      await flushPendingRemoteIce();
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
 
@@ -1007,9 +1144,9 @@
           await sendIceCandidate(activeCallId, c);
         }
         pendingLocalIce = [];
-        startCallClock();
-        if (callType === "video") audioBadge.style.display = "none";
-        scheduleCallPoll(1000);
+        callStatusText.textContent = "Connecting media...";
+        if (remoteAudio) remoteAudio.play().catch(function () {});
+        scheduleCallPoll(800);
       } catch (err) {
         resetCallState("Failed to connect");
       }
@@ -1034,6 +1171,8 @@
         const qs = new URLSearchParams();
         if (activeCallId) {
           qs.set("last_call_id", String(activeCallId));
+        }
+        if (afterIceId > 0) {
           qs.set("after_ice_id", String(afterIceId));
         }
         const res = await fetch(callStatusUrl + "?" + qs.toString(), { credentials: "same-origin" });
@@ -1069,6 +1208,12 @@
 
         if (!activeCallId && !c.is_caller && c.status === "ringing") {
           incomingOffer = c;
+          if (Array.isArray(c.candidates) && c.candidates.length) {
+            pendingRemoteIce.push.apply(pendingRemoteIce, c.candidates);
+          }
+          if (typeof c.last_ice_id === "number") {
+            afterIceId = Math.max(afterIceId, c.last_ice_id);
+          }
           incomingTitle.textContent = c.caller_name || "Incoming call";
           incomingSub.textContent = c.call_type === "video" ? "Incoming video call" : "Incoming voice call";
           incomingBanner.style.display = "flex";
@@ -1076,28 +1221,34 @@
           if (!drawer.classList.contains("is-open")) {
             openDrawer();
           }
-          scheduleCallPoll(1500);
+          scheduleCallPoll(1200);
           return;
         }
 
         if (activeCallId && c.call_id === activeCallId) {
           if (isCallerRole && !answerApplied && c.answer_sdp && pc) {
             answerApplied = true;
+            stopRingtone();
+            callStatusText.textContent = "Connecting media...";
             await pc.setRemoteDescription(new RTCSessionDescription(JSON.parse(c.answer_sdp)));
-            startCallClock();
-            if (activeCallType === "video") audioBadge.style.display = "none";
+            await flushPendingRemoteIce();
+            if (remoteAudio) remoteAudio.play().catch(function () {});
           }
-          if (Array.isArray(c.candidates) && pc) {
+          if (Array.isArray(c.candidates) && c.candidates.length) {
             for (const cand of c.candidates) {
-              try {
-                await pc.addIceCandidate(new RTCIceCandidate(cand));
-              } catch (e) {}
+              if (pc && pc.remoteDescription && pc.remoteDescription.type) {
+                try {
+                  await pc.addIceCandidate(new RTCIceCandidate(cand));
+                } catch (e) {}
+              } else {
+                pendingRemoteIce.push(cand);
+              }
             }
           }
           if (typeof c.last_ice_id === "number") {
             afterIceId = Math.max(afterIceId, c.last_ice_id);
           }
-          scheduleCallPoll(c.status === "ringing" ? 1000 : 1500);
+          scheduleCallPoll(c.status === "ringing" ? 800 : 1200);
           return;
         }
       } catch (e) {}

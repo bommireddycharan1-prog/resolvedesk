@@ -651,8 +651,17 @@ def test_chat_ist_time_and_whatsapp_actions(app, client):
     assert rep_msg["reply_to"]["comment_id"] == mid
     assert "Room 204" in rep_msg["reply_to"]["preview"]
 
-    # Faculty CAN delete their own reply
-    assert client.post(f"/complaints/{cid}/chat/messages/{rep_msg['comment_id']}/delete").status_code == 200
+    # Faculty can react with ANY emoji from the full '+' picker
+    r2 = client.post(f"/complaints/{cid}/chat/messages/{mid}/react", json={"emoji": "🔥"})
+    assert r2.status_code == 200
+    assert any(r["emoji"] == "🔥" for r in r2.get_json()["message"]["reactions"])
+
+    # Faculty CAN delete their own reply -> stays as is_deleted placeholder ("This message was deleted")
+    del_res = client.post(f"/complaints/{cid}/chat/messages/{rep_msg['comment_id']}/delete")
+    assert del_res.status_code == 200
+    assert del_res.get_json()["message"]["is_deleted"] is True
     msgs_after = client.get(f"/complaints/{cid}/chat/messages").get_json()["messages"]
-    assert len(msgs_after) == 1
+    assert len(msgs_after) == 2
+    assert msgs_after[1]["is_deleted"] is True
+    assert msgs_after[1]["body"] == ""
 

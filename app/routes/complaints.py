@@ -459,14 +459,17 @@ def _serialize_chat_message(msg: ComplaintComment, complaint: Complaint, viewer:
     else:
         sender_role = msg.author.role_label if msg.author else ""
     raw_body = msg.body or ""
-    is_call_event = raw_body.startswith("__CALL__|")
+    is_deleted = raw_body == "__DELETED__"
+    is_call_event = (not is_deleted) and raw_body.startswith("__CALL__|")
 
     # Reply quote metadata
     reply_payload = None
-    if msg.reply_to is not None:
+    if not is_deleted and msg.reply_to is not None:
         parent = msg.reply_to
         p_body = parent.body or ""
-        if p_body.startswith("__CALL__|"):
+        if p_body == "__DELETED__":
+            preview = "This message was deleted"
+        elif p_body.startswith("__CALL__|"):
             parts = p_body.split("|")
             preview = f"{'Video' if len(parts) > 1 and parts[1] == 'video' else 'Voice'} call"
         elif p_body:
@@ -483,7 +486,7 @@ def _serialize_chat_message(msg: ComplaintComment, complaint: Complaint, viewer:
 
     # Emoji reactions metadata
     reactions_list = []
-    if msg.reactions_json:
+    if not is_deleted and msg.reactions_json:
         try:
             rmap = json.loads(msg.reactions_json)
             if isinstance(rmap, dict):
@@ -502,18 +505,19 @@ def _serialize_chat_message(msg: ComplaintComment, complaint: Complaint, viewer:
     return {
         "comment_id": msg.comment_id,
         "is_mine": is_mine,
+        "is_deleted": is_deleted,
         "is_call_event": is_call_event,
         "is_seen": bool(msg.seen_at),
         "seen_at": _format_ist_dt(msg.seen_at, "%I:%M %p") if msg.seen_at else None,
-        "is_pinned": bool(msg.is_pinned),
+        "is_pinned": False if is_deleted else bool(msg.is_pinned),
         "reply_to": reply_payload,
         "reactions": reactions_list,
         "sender_name": sender_name,
         "sender_role": sender_role,
-        "body": raw_body,
+        "body": "" if is_deleted else raw_body,
         "image_url": (
             url_for("complaints.chat_image", complaint_id=complaint.complaint_id, comment_id=msg.comment_id)
-            if msg.image_key
+            if (msg.image_key and not is_deleted)
             else None
         ),
         "time": _format_ist_dt(msg.created_at, "%d %b, %I:%M %p"),
@@ -619,8 +623,14 @@ def chat_react(complaint_id: int, comment_id: int):
     ).first_or_404()
     data = request.get_json(silent=True) or {}
     emoji = str(data.get("emoji", "")).strip()
-    if emoji not in ALLOWED_CHAT_REACTIONS:
-        return jsonify({"error": "Unsupported reaction."}), 400
+    if (
+        not emoji
+        or len(emoji) > 16
+        or any(ch.isascii() and (ch.isalnum() or ch.isspace()) for ch in emoji)
+    ):
+        return jsonify({"error": "Invalid emoji reaction."}), 400
+    if msg.body == "__DELETED__":
+        return jsonify({"error": "Cannot react to a deleted message."}), 400
 
     rmap: dict[str, list[int]] = {}
     if msg.reactions_json:
@@ -686,11 +696,16 @@ def chat_delete(complaint_id: int, comment_id: int):
         return jsonify({"error": "You can only delete your own messages."}), 403
 
     img_key = msg.image_key
-    db.session.delete(msg)
+    msg.body = "__DELETED__"
+    msg.image_key = None
+    msg.reactions_json = None
+    msg.is_pinned = False
+    if msg.seen_at is None:
+        msg.seen_at = _utcnow_naive()
     db.session.commit()
     if img_key:
         delete_complaint_attachment(img_key)
-    return jsonify({"ok": True, "deleted_id": comment_id})
+    return jsonify({"ok": True, "deleted_id": comment_id, "message": _serialize_chat_message(msg, complaint, current_user)})
 
 
 @complaints_bp.route("/<int:complaint_id>/chat/images/<int:comment_id>")
@@ -724,7 +739,14 @@ def _utcnow_naive() -> datetime:
 
 def _get_ice_servers() -> list[dict]:
     servers: list[dict] = [
-        {"urls": ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"]}
+        {
+            "urls": [
+                "stun:stun.l.google.com:19302",
+                "stun:stun1.l.google.com:19302",
+                "stun:stun2.l.google.com:19302",
+                "stun:global.stun.twilio.com:3478",
+            ]
+        }
     ]
     turn_url = os.environ.get("TURN_URL", "").strip()
     if turn_url:
