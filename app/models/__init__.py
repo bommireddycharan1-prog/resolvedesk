@@ -13,6 +13,7 @@ from app.models.complaint_recipient import ComplaintRecipient
 from app.models.complaint_comment import ComplaintComment
 from app.models.complaint_call import ComplaintCallSession, ComplaintCallIce
 from app.models.notification import Notification
+from app.models.push_subscription import PushSubscription
 
 __all__ = [
     "Department",
@@ -31,6 +32,7 @@ __all__ = [
     "ComplaintCallSession",
     "ComplaintCallIce",
     "Notification",
+    "PushSubscription",
     "PRIORITIES",
     "STATUSES",
     "ALLOWED_TRANSITIONS",

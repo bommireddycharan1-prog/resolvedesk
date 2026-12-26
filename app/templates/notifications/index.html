@@ -10,8 +10,10 @@
     <h1>Notifications</h1>
     <p>{{ unread_count }} unread update{{ '' if unread_count == 1 else 's' }} across your complaints and account.</p>
   </div>
-  {% if notifications %}
-  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+  <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+    <button type="button" id="pushToggleBtn" class="btn btn-primary btn-sm">Enable Push Alerts</button>
+    <button type="button" id="pushTestBtn" class="btn btn-secondary btn-sm" style="display:none;">Send Test</button>
+    {% if notifications %}
     {% if unread_count > 0 %}
     <form method="POST" action="{{ url_for('notifications.mark_all_read') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -26,9 +28,11 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button type="submit" class="btn btn-danger-outline btn-sm">Clear All</button>
     </form>
+    {% endif %}
   </div>
-  {% endif %}
 </div>
+
+<div class="push-status-bar" id="pushStatusHint">Get instant phone &amp; desktop alerts like WhatsApp — even when the browser is closed.</div>
 
 <section class="panel">
   {% if notifications %}

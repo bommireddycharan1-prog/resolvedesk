@@ -702,3 +702,76 @@ def test_chat_ist_time_and_whatsapp_actions(app, client):
     client.post("/login", data={"email": "upgstu@sasi.ac.in", "password": "StuPass123"})
     assert client.get(f"/complaints/{cid}/chat/messages").get_json()["peer_typing"] is False
 
+
+def test_pwa_and_web_push_subscriptions_and_live_feed(app, client, monkeypatch):
+    with app.app_context():
+        _admin, stu, _outsider, _fac, _cse, _cat = _seed_base()
+        stu_id = stu.user_id
+
+    # Root-scope PWA assets
+    sw_resp = client.get("/sw.js")
+    assert sw_resp.status_code == 200
+    assert sw_resp.headers.get("Service-Worker-Allowed") == "/"
+    man_resp = client.get("/manifest.json")
+    assert man_resp.status_code == 200
+    assert b"ResolveDesk" in man_resp.data
+
+    # Configure mock VAPID keys
+    monkeypatch.setenv("VAPID_PUBLIC_KEY", "test-pub-key")
+    monkeypatch.setenv("VAPID_PRIVATE_KEY", "test-priv-key")
+
+    client.post("/login", data={"email": "upgstu@sasi.ac.in", "password": "StuPass123"})
+    cfg = client.get("/notifications/push/config").get_json()
+    assert cfg["configured"] is True
+    assert cfg["public_key"] == "test-pub-key"
+
+    # Subscribe device
+    sub_res = client.post(
+        "/notifications/push/subscribe",
+        json={
+            "endpoint": "https://fcm.googleapis.com/fcm/send/test-device-1",
+            "keys": {"p256dh": "abc123p256dh", "auth": "xyz789auth"},
+        },
+    )
+    assert sub_res.status_code == 201
+
+    # Reject non-HTTPS endpoint
+    bad_res = client.post(
+        "/notifications/push/subscribe",
+        json={"endpoint": "http://insecure.local/x", "keys": {"p256dh": "a", "auth": "b"}},
+    )
+    assert bad_res.status_code == 400
+
+    # Live feed returns baseline max_id, then detects new notification!
+    base_feed = client.get("/notifications/live").get_json()
+    base_id = base_feed["max_id"]
+
+    with app.app_context():
+        db.session.add(Notification(user_id=stu_id, title="Live Ping", message="Hello push!"))
+        db.session.commit()
+
+    delta = client.get(f"/notifications/live?after_id={base_id}").get_json()
+    assert delta["unread_count"] >= 1
+    assert any(i["title"] == "Live Ping" for i in delta["items"])
+
+    # Mock pywebpush.webpush and verify send_push_to_user dispatches to subscribed device
+    sent_calls = []
+
+    def fake_webpush(**kwargs):
+        sent_calls.append(kwargs)
+
+    with patch("pywebpush.webpush", side_effect=fake_webpush):
+        test_push = client.post("/notifications/push/test", json={})
+        assert test_push.status_code == 200
+        assert test_push.get_json()["sent"] == 1
+    assert len(sent_calls) == 1
+    assert "fcm.googleapis.com" in sent_calls[0]["subscription_info"]["endpoint"]
+
+    # Unsubscribe removes device cleanly
+    unsub = client.post(
+        "/notifications/push/unsubscribe",
+        json={"endpoint": "https://fcm.googleapis.com/fcm/send/test-device-1"},
+    )
+    assert unsub.status_code == 200
+    assert client.get("/notifications/push/config").get_json()["subscribed_devices"] == 0
+

@@ -1,6 +1,6 @@
 """Public landing page blueprint."""
 
-from flask import Blueprint, jsonify, redirect, render_template, url_for
+from flask import Blueprint, current_app, jsonify, redirect, render_template, send_from_directory, url_for
 from flask_login import current_user
 from sqlalchemy import text
 from app.extensions import db
@@ -61,3 +61,18 @@ def health():
     except Exception:
         db.session.rollback()
         return jsonify({"status": "degraded", "database": "unavailable"}), 503
+
+
+@public_bp.route("/sw.js")
+def service_worker():
+    """Serve the Web Push service worker from root scope `/`."""
+    resp = send_from_directory(current_app.static_folder, "sw.js", mimetype="application/javascript")
+    resp.headers["Service-Worker-Allowed"] = "/"
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+@public_bp.route("/manifest.json")
+def pwa_manifest():
+    """Serve the PWA manifest from root scope `/`."""
+    return send_from_directory(current_app.static_folder, "manifest.json", mimetype="application/manifest+json")

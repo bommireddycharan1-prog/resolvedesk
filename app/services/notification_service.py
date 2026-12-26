@@ -10,6 +10,7 @@ from flask import current_app
 from app.extensions import db
 from app.models import Notification, User
 from app.services.email_service import send_notification_email
+from app.services.push_service import send_push_to_user
 
 logger = logging.getLogger("complaint_management.events")
 
@@ -45,6 +46,17 @@ def _safe_create_notification(
             body_text=message,
             badge_label=email_badge,
         )
+
+    # Best-effort Web Push delivery to every subscribed phone/PC for this user
+    try:
+        send_push_to_user(
+            user_id=user_id,
+            title=title,
+            message=message,
+            complaint_id=complaint_id,
+        )
+    except Exception as exc:
+        logger.warning("Push dispatch skipped: %s", type(exc).__name__)
 
 
 def notify_complaint_created(complaint, recipient_users: list[User] | None = None) -> None:
