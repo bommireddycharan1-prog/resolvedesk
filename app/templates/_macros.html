@@ -599,7 +599,9 @@
           ? '<a href="' + escapeHtml(m.image_url) + '" target="_blank" rel="noopener" class="chat-msg-img-link"><img src="' + escapeHtml(m.image_url) + '" alt="Chat attachment" class="chat-msg-img"></a>'
           : "";
         const bodyHtml = m.body ? '<div class="chat-msg-text">' + escapeHtml(m.body) + "</div>" : "";
-        const pinIcon = m.is_pinned ? '<span class="chat-msg-pin-dot" title="Pinned">\ud83d\udccc</span>' : "";
+        const pinIcon = m.is_pinned
+          ? '<span class="chat-msg-pin-dot" title="Pinned" aria-label="Pinned"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg></span>'
+          : "";
         const reactHtml = (Array.isArray(m.reactions) && m.reactions.length)
           ? '<div class="chat-reactions">' + m.reactions.map(function (r) {
               return '<button type="button" class="chat-react-chip' + (r.mine ? " is-mine" : "") + '" data-comment-id="' + m.comment_id + '" data-emoji="' + escapeHtml(r.emoji) + '">' + escapeHtml(r.emoji) + ' <span>' + r.count + '</span></button>';
