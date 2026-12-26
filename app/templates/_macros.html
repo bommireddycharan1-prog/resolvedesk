@@ -295,6 +295,17 @@
     fab.addEventListener("click", openDrawer);
     closeBtn.addEventListener("click", closeDrawer);
 
+    /* Prevent mouse-wheel scrolling inside the chat drawer from scrolling the page behind it */
+    drawer.addEventListener("wheel", function (e) {
+      const atTop = listEl.scrollTop <= 0;
+      const atBottom = listEl.scrollTop + listEl.clientHeight >= listEl.scrollHeight - 1;
+      const scrollingUp = e.deltaY < 0;
+      const scrollingDown = e.deltaY > 0;
+      if (!listEl.contains(e.target) || (scrollingUp && atTop) || (scrollingDown && atBottom)) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+
     imgInput.addEventListener("change", function () {
       const f = imgInput.files && imgInput.files[0];
       if (!f) { imgChip.style.display = "none"; return; }

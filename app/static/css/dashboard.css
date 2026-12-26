@@ -1025,6 +1025,7 @@
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
   overflow: hidden;
+  overscroll-behavior: contain;
 }
 .chat-drawer.is-open { display: flex; }
 .chat-drawer-head {
@@ -1050,6 +1051,7 @@
 .chat-messages {
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 14px;
   display: flex;
   flex-direction: column;
