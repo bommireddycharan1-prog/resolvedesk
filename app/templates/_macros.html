@@ -94,7 +94,7 @@
 {% endmacro %}
 
 {% macro chat_widget(complaint, current_user) %}
-{% if complaint.status not in ('Resolved', 'Closed') and (complaint.user_id == current_user.user_id or current_user.is_faculty) %}
+{% if complaint.status not in ('Resolved', 'Closed') and complaint.assigned_admin_id is not none and (complaint.user_id == current_user.user_id or (current_user.is_faculty and complaint.assigned_admin_id == current_user.user_id)) %}
 {% set chat_peer_name = 'Anonymous Student' if (complaint.is_anonymous and current_user.is_faculty) else (complaint.user.full_name if current_user.is_faculty else (complaint.assigned_admin.full_name if complaint.assigned_admin else 'Assigned Faculty')) %}
 <div class="chat-widget" id="complaintChatWidget"
      data-messages-url="{{ url_for('complaints.chat_messages', complaint_id=complaint.complaint_id) }}"

@@ -190,6 +190,26 @@ def test_notifications_comments_sla_and_post_resolution(app, client):
         b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0"
         b"\x00\x00\x03\x01\x01\x00\x18\xdd\x8d\xb0\x00\x00\x00\x00IEND\xaeB`\x82"
     )
+    # Before faculty accepts: chat widget is hidden and chat API returns 403
+    assert b"complaintChatWidget" not in client.get(f"/complaints/{cid}").data
+    assert client.post(
+        f"/complaints/{cid}/chat/messages",
+        data={"body": "Too early message"},
+    ).status_code == 403
+    client.post("/logout")
+
+    # Faculty sees complaint (unaccepted) -> chat widget hidden, then accepts -> chat unlocked!
+    client.post("/login", data={"email": "approvedfac@sasi.ac.in", "password": "FacPass123"})
+    fac_pre = client.get(f"/faculty/complaints/{cid}").data
+    assert b"Overdue" in fac_pre
+    assert b"complaintChatWidget" not in fac_pre
+    assert client.get(f"/complaints/{cid}/chat/messages").status_code == 403
+    client.post(f"/faculty/complaints/{cid}/accept")
+    assert b"complaintChatWidget" in client.get(f"/faculty/complaints/{cid}").data
+    client.post("/logout")
+
+    # Student can now chat with image after faculty accepted (anonymous identity masked!)
+    client.post("/login", data={"email": "upgstu@sasi.ac.in", "password": "StuPass123"})
     r_cm = client.post(
         f"/complaints/{cid}/chat/messages",
         data={"body": "Water is still dripping fast.", "image": (io.BytesIO(png_bytes), "leak.png")},
@@ -213,18 +233,15 @@ def test_notifications_comments_sla_and_post_resolution(app, client):
     assert client.post(f"/complaints/{cid}/chat/messages", data={"body": "Admin msg"}).status_code == 403
     client.post("/logout")
 
-    # Faculty sees anonymous chat message + image (NO student name!), accepts, replies, and resolves
+    # Faculty sees anonymous chat message + image (NO student name!) and replies
     client.post("/login", data={"email": "approvedfac@sasi.ac.in", "password": "FacPass123"})
     fac_view = client.get(f"/faculty/complaints/{cid}").data
-    assert b"Overdue" in fac_view
     assert b"complaintChatWidget" in fac_view
     fac_chat = client.get(f"/complaints/{cid}/chat/messages").get_json()["messages"]
     assert len(fac_chat) == 1
     assert fac_chat[0]["sender_name"] == "Anonymous Student"
     assert fac_chat[0]["body"] == "Water is still dripping fast."
     assert client.get(fac_chat[0]["image_url"]).status_code == 200
-
-    client.post(f"/faculty/complaints/{cid}/accept")
     client.post(f"/complaints/{cid}/chat/messages", data={"body": "Technician dispatched now."})
     client.post("/logout")
 

@@ -411,21 +411,12 @@ def attachment(complaint_id: int):
 
 
 def _can_chat_in_complaint(complaint: Complaint, user: User) -> bool:
-    """Chat is strictly restricted to the Student submitter and targeted/assigned Faculty."""
+    """Chat & calls are strictly unlocked only AFTER a Faculty member accepts the complaint."""
+    if complaint.assigned_admin_id is None:
+        return False
     if complaint.user_id == user.user_id:
         return True
-    if not user.is_faculty:
-        return False
-    if complaint.assigned_admin_id == user.user_id:
-        return True
-    return (
-        ComplaintRecipient.query.filter_by(
-            complaint_id=complaint.complaint_id,
-            faculty_id=user.user_id,
-            response_status="Pending",
-        ).first()
-        is not None
-    )
+    return bool(user.is_faculty and complaint.assigned_admin_id == user.user_id)
 
 
 ALLOWED_CHAT_REACTIONS = ("👍", "❤️", "😂", "😮", "😢", "🙏")
