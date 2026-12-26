@@ -163,6 +163,16 @@
 
     <div class="call-stage" id="callStage" style="display:none;">
       <audio id="callRemoteAudio" autoplay playsinline></audio>
+      <div class="call-waiting-banner" id="callWaitingBanner" style="display:none;">
+        <div class="call-waiting-text">
+          <div class="call-waiting-title" id="callWaitingTitle">Call waiting</div>
+          <div class="call-waiting-sub" id="callWaitingSub">Another student is calling</div>
+        </div>
+        <div class="call-waiting-actions">
+          <button type="button" class="call-btn-accept" id="callWaitingSwitchBtn">Switch</button>
+          <button type="button" class="call-btn-decline" id="callWaitingDismissBtn">Dismiss</button>
+        </div>
+      </div>
       <div class="call-media-box" id="callMediaBox">
         <div class="call-audio-badge" id="callAudioBadge">
           <div class="call-avatar-ring">
@@ -806,6 +816,39 @@
     const muteBtn = document.getElementById("callMuteBtn");
     const muteLabel = document.getElementById("callMuteLabel");
     const endBtn = document.getElementById("callEndBtn");
+    const waitingBanner = document.getElementById("callWaitingBanner");
+    const waitingTitle = document.getElementById("callWaitingTitle");
+    const waitingSub = document.getElementById("callWaitingSub");
+    const waitingSwitchBtn = document.getElementById("callWaitingSwitchBtn");
+    const waitingDismissBtn = document.getElementById("callWaitingDismissBtn");
+    let dismissedWaitingIds = {};
+    let lastWaitingCall = null;
+    let waitingBeepedId = null;
+
+    function playCallWaitingPip() {
+      if (document.hidden || getAlertMode() === "silent") return;
+      if (getAlertMode() === "vibrate") {
+        try { if (navigator.vibrate) navigator.vibrate([180, 120, 180]); } catch (e) {}
+        return;
+      }
+      playCalmNote(659.25, 0.00, 0.14, 0.18);
+      playCalmNote(659.25, 0.22, 0.14, 0.18);
+    }
+
+    if (waitingDismissBtn) {
+      waitingDismissBtn.addEventListener("click", function () {
+        if (lastWaitingCall) dismissedWaitingIds[lastWaitingCall.call_id] = true;
+        if (waitingBanner) waitingBanner.style.display = "none";
+      });
+    }
+    if (waitingSwitchBtn) {
+      waitingSwitchBtn.addEventListener("click", async function () {
+        const target = lastWaitingCall;
+        if (!target) return;
+        await endCurrentCall("ended", "Switching call...");
+        window.location.href = target.url;
+      });
+    }
 
     let ringCtx = null;
     let ringLoopTimer = null;
@@ -971,6 +1014,9 @@
       muteLabel.textContent = "Mute";
       muteBtn.classList.remove("is-off");
       incomingBanner.style.display = "none";
+      if (waitingBanner) waitingBanner.style.display = "none";
+      lastWaitingCall = null;
+      waitingBeepedId = null;
       drawer.classList.remove("in-call");
       fab.classList.remove("is-in-call");
       if (statusMsg) {
@@ -1126,7 +1172,7 @@
           return;
         }
         activeCallId = data.call_id;
-        callStatusText.textContent = "Ringing...";
+        callStatusText.textContent = data.peer_busy ? "On another call (call waiting)..." : "Ringing...";
         startRingtone("outgoing");
         for (const c of pendingLocalIce) {
           await sendIceCandidate(activeCallId, c);
@@ -1269,6 +1315,22 @@
         }
 
         if (activeCallId && c.call_id === activeCallId) {
+          if (isCallerRole && !answerApplied) {
+            callStatusText.textContent = data.peer_busy ? "On another call (call waiting)..." : "Ringing...";
+          }
+          const wc = data.waiting_call;
+          if (wc && !dismissedWaitingIds[wc.call_id] && waitingBanner) {
+            lastWaitingCall = wc;
+            waitingTitle.textContent = "Call waiting \u00b7 " + (wc.reference_number || "");
+            waitingSub.textContent = (wc.caller_name || "Another user") + " is calling";
+            waitingBanner.style.display = "flex";
+            if (waitingBeepedId !== wc.call_id) {
+              waitingBeepedId = wc.call_id;
+              playCallWaitingPip();
+            }
+          } else if (waitingBanner) {
+            waitingBanner.style.display = "none";
+          }
           if (isCallerRole && !answerApplied && c.answer_sdp && pc) {
             answerApplied = true;
             stopRingtone();

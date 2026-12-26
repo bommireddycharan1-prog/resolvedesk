@@ -144,7 +144,7 @@ def notify_comment_added(complaint, author: User) -> None:
             )
 
 
-def notify_incoming_call(complaint, caller: User) -> None:
+def notify_incoming_call(complaint, caller: User, *, is_call_waiting: bool = False) -> None:
     """Send an instant In-App + Web Push alert for an incoming voice call (no email)."""
     is_student_caller = caller.user_id == complaint.user_id
     if is_student_caller:
@@ -154,11 +154,17 @@ def notify_incoming_call(complaint, caller: User) -> None:
         target = complaint.user
         caller_label = caller.full_name
     if target and target.user_id != caller.user_id:
+        if is_call_waiting:
+            title = f"Call waiting · {complaint.reference_number}"
+            message = f"{caller_label} is calling on '{complaint.title}' while you are on another call. Tap to switch."
+        else:
+            title = f"Incoming voice call · {complaint.reference_number}"
+            message = f"{caller_label} is calling you about '{complaint.title}'. Tap to answer."
         _safe_create_notification(
             user_id=target.user_id,
             complaint_id=complaint.complaint_id,
-            title=f"Incoming voice call · {complaint.reference_number}",
-            message=f"{caller_label} is calling you about '{complaint.title}'. Tap to answer.",
+            title=title,
+            message=message,
             is_call=True,
         )
 

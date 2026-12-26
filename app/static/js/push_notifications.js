@@ -88,7 +88,10 @@
   }
 
   function showToast(item) {
-    const isCall = Boolean(item.title && item.title.indexOf("Incoming voice call") === 0);
+    const isCall = Boolean(
+      item.title &&
+      (item.title.indexOf("Incoming voice call") === 0 || item.title.indexOf("Call waiting") === 0)
+    );
     const el = document.createElement("div");
     el.className = isCall ? "rd-toast is-call" : "rd-toast";
     el.setAttribute("role", "status");
@@ -166,7 +169,7 @@
       if (Array.isArray(data.items) && data.items.length > 0) {
         lastNotifId = Math.max(lastNotifId, Number(data.max_id) || 0);
         const hasCall = data.items.some(function (it) {
-          return it.title && it.title.indexOf("Incoming voice call") === 0;
+          return it.title && (it.title.indexOf("Incoming voice call") === 0 || it.title.indexOf("Call waiting") === 0);
         });
         playNotifChime(hasCall);
         data.items.forEach(function (item) {

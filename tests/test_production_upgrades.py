@@ -781,3 +781,77 @@ def test_pwa_and_web_push_subscriptions_and_live_feed(app, client, monkeypatch):
     assert unsub.status_code == 200
     assert client.get("/notifications/push/config").get_json()["subscribed_devices"] == 0
 
+
+def test_call_waiting_busy_line_and_notification(app, client):
+    with app.app_context():
+        _admin, stu1, stu2, fac, cse, cat = _seed_base()
+        c1 = Complaint(
+            reference_number="CMP-2026-CW1",
+            user_id=stu1.user_id,
+            category_id=cat.category_id,
+            department_id=cse.department_id,
+            assigned_admin_id=fac.user_id,
+            title="Call One",
+            description="First active call.",
+            priority="Medium",
+            status="In Progress",
+        )
+        c2 = Complaint(
+            reference_number="CMP-2026-CW2",
+            user_id=stu2.user_id,
+            category_id=cat.category_id,
+            department_id=cse.department_id,
+            assigned_admin_id=fac.user_id,
+            title="Call Two",
+            description="Second incoming waiting call.",
+            priority="High",
+            status="In Progress",
+            is_anonymous=True,
+        )
+        db.session.add_all([c1, c2])
+        db.session.commit()
+        cid1, cid2 = c1.complaint_id, c2.complaint_id
+
+    # Student 1 starts Call 1 -> peer_busy is False
+    client.post("/login", data={"email": "upgstu@sasi.ac.in", "password": "StuPass123"})
+    s1 = client.post(
+        f"/complaints/{cid1}/call/start",
+        json={"call_type": "audio", "offer_sdp": '{"type":"offer","sdp":"o1"}'},
+    )
+    assert s1.status_code == 201
+    assert s1.get_json()["peer_busy"] is False
+    call1_id = s1.get_json()["call_id"]
+    client.post("/logout")
+
+    # Faculty answers Call 1
+    client.post("/login", data={"email": "approvedfac@sasi.ac.in", "password": "FacPass123"})
+    assert client.post(
+        f"/complaints/{cid1}/call/{call1_id}/answer",
+        json={"answer_sdp": '{"type":"answer","sdp":"a1"}'},
+    ).status_code == 200
+    client.post("/logout")
+
+    # Student 2 calls the SAME faculty on Call 2 -> peer_busy is True!
+    client.post("/login", data={"email": "outsider@sasi.ac.in", "password": "OutPass123"})
+    s2 = client.post(
+        f"/complaints/{cid2}/call/start",
+        json={"call_type": "audio", "offer_sdp": '{"type":"offer","sdp":"o2"}'},
+    )
+    assert s2.status_code == 201
+    assert s2.get_json()["peer_busy"] is True
+    assert client.get(f"/complaints/{cid2}/call/status").get_json()["peer_busy"] is True
+    client.post("/logout")
+
+    # Faculty receives waiting_call inside Call 1 poll AND masked "Call waiting" notification
+    client.post("/login", data={"email": "approvedfac@sasi.ac.in", "password": "FacPass123"})
+    fac_poll = client.get(f"/complaints/{cid1}/call/status").get_json()
+    assert fac_poll["waiting_call"] is not None
+    assert fac_poll["waiting_call"]["complaint_id"] == cid2
+    assert fac_poll["waiting_call"]["caller_name"] == "Anonymous Student"
+
+    with app.app_context():
+        cw_notif = Notification.query.filter_by(complaint_id=cid2).order_by(Notification.notification_id.desc()).first()
+        assert cw_notif is not None
+        assert "Call waiting" in cw_notif.title
+        assert "Anonymous Student" in cw_notif.message
+

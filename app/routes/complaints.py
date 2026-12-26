@@ -812,6 +812,80 @@ def _expire_stale_calls(complaint_id: int) -> None:
         db.session.commit()
 
 
+def _get_call_peer_id(complaint: Complaint, user_id: int) -> int | None:
+    if user_id == complaint.user_id:
+        return complaint.assigned_admin_id
+    return complaint.user_id
+
+
+def _is_user_in_other_call(user_id: int | None, exclude_complaint_id: int) -> bool:
+    """Return True if `user_id` is currently ringing or active in a call on another complaint."""
+    if not user_id:
+        return False
+    cutoff = _utcnow_naive() - timedelta(seconds=60)
+    rows = (
+        ComplaintCallSession.query.join(
+            Complaint, ComplaintCallSession.complaint_id == Complaint.complaint_id
+        )
+        .filter(
+            ComplaintCallSession.complaint_id != exclude_complaint_id,
+            db.or_(
+                ComplaintCallSession.status == "active",
+                db.and_(
+                    ComplaintCallSession.status == "ringing",
+                    ComplaintCallSession.started_at >= cutoff,
+                ),
+            ),
+            db.or_(
+                Complaint.user_id == user_id,
+                Complaint.assigned_admin_id == user_id,
+                ComplaintCallSession.caller_id == user_id,
+            ),
+        )
+        .first()
+    )
+    return rows is not None
+
+
+def _get_waiting_call_for_user(viewer: User, exclude_complaint_id: int) -> dict | None:
+    """Return details of another complaint's ringing call targeting `viewer` (Call Waiting)."""
+    cutoff = _utcnow_naive() - timedelta(seconds=60)
+    row = (
+        ComplaintCallSession.query.join(
+            Complaint, ComplaintCallSession.complaint_id == Complaint.complaint_id
+        )
+        .filter(
+            ComplaintCallSession.complaint_id != exclude_complaint_id,
+            ComplaintCallSession.status == "ringing",
+            ComplaintCallSession.started_at >= cutoff,
+            ComplaintCallSession.caller_id != viewer.user_id,
+            db.or_(
+                Complaint.user_id == viewer.user_id,
+                Complaint.assigned_admin_id == viewer.user_id,
+            ),
+        )
+        .order_by(ComplaintCallSession.call_id.desc())
+        .first()
+    )
+    if not row:
+        return None
+    other_c = db.session.get(Complaint, row.complaint_id)
+    if not other_c:
+        return None
+    target_url = (
+        url_for("faculty.complaint_detail", complaint_id=other_c.complaint_id)
+        if viewer.is_faculty
+        else url_for("complaints.detail", complaint_id=other_c.complaint_id)
+    )
+    return {
+        "call_id": row.call_id,
+        "complaint_id": other_c.complaint_id,
+        "reference_number": other_c.reference_number,
+        "caller_name": _masked_caller_name(other_c, row.caller, viewer),
+        "url": target_url,
+    }
+
+
 def _masked_caller_name(complaint: Complaint, caller: User, viewer: User) -> str:
     if complaint.is_anonymous and viewer.is_faculty and caller.is_student:
         return "Anonymous Student"
@@ -883,10 +957,24 @@ def call_status(complaint_id: int):
         except ValueError:
             continue
 
+    peer_id = _get_call_peer_id(complaint, current_user.user_id)
+    peer_busy = bool(
+        is_caller
+        and active_call.status == "ringing"
+        and _is_user_in_other_call(peer_id, complaint.complaint_id)
+    )
+    waiting_call = (
+        _get_waiting_call_for_user(current_user, complaint.complaint_id)
+        if active_call.status in ("ringing", "active")
+        else None
+    )
+
     return jsonify(
         {
             "is_completed": False,
             "ice_servers": _get_ice_servers(),
+            "peer_busy": peer_busy,
+            "waiting_call": waiting_call,
             "call": {
                 "call_id": active_call.call_id,
                 "call_type": active_call.call_type,
@@ -945,10 +1033,19 @@ def call_start(complaint_id: int):
         offer_sdp=offer_sdp,
         started_at=now,
     )
+    peer_id = _get_call_peer_id(complaint, current_user.user_id)
+    peer_busy = _is_user_in_other_call(peer_id, complaint.complaint_id)
+
     db.session.add(session)
     db.session.commit()
-    notify_incoming_call(complaint, current_user)
-    return jsonify({"call_id": session.call_id, "status": session.status}), 201
+    notify_incoming_call(complaint, current_user, is_call_waiting=peer_busy)
+    return jsonify(
+        {
+            "call_id": session.call_id,
+            "status": session.status,
+            "peer_busy": peer_busy,
+        }
+    ), 201
 
 
 @complaints_bp.route("/<int:complaint_id>/call/<int:call_id>/answer", methods=["POST"])
