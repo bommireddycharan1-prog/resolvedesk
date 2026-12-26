@@ -1,4 +1,9 @@
-"""Persistent in-app notification service + best-effort Resend email alerts.
+"""Persistent in-app notification service + Web Push alerts.
+
+Email delivery via Resend is intentionally reserved ONLY for:
+- Sign-up / resend email verification OTP
+- Forgot password OTP
+- Support / Feedback submissions
 
 Respects anonymous complaint privacy strictly: never includes a student's name,
 roll number, email, or department inside faculty/admin notifications for
@@ -6,10 +11,8 @@ anonymous complaints.
 """
 
 import logging
-from flask import current_app
 from app.extensions import db
 from app.models import Notification, User
-from app.services.email_service import send_notification_email
 from app.services.push_service import send_push_to_user
 
 logger = logging.getLogger("complaint_management.events")
@@ -21,8 +24,6 @@ def _safe_create_notification(
     title: str,
     message: str,
     complaint_id: int | None = None,
-    email_to: str | None = None,
-    email_badge: str = "Portal Update",
 ) -> None:
     try:
         db.session.add(
@@ -38,16 +39,7 @@ def _safe_create_notification(
         db.session.rollback()
         logger.warning("Failed to persist notification: %s", type(exc).__name__)
 
-    if email_to:
-        send_notification_email(
-            to_email=email_to,
-            subject=f"ResolveDesk — {title}",
-            heading=title,
-            body_text=message,
-            badge_label=email_badge,
-        )
-
-    # Best-effort Web Push delivery to every subscribed phone/PC for this user
+    # Deliver via unlimited In-App + Web Push (reserves Resend email quota for OTP & Support)
     try:
         send_push_to_user(
             user_id=user_id,
@@ -76,8 +68,6 @@ def notify_complaint_created(complaint, recipient_users: list[User] | None = Non
             complaint_id=complaint.complaint_id,
             title=f"New complaint request: {complaint.reference_number}",
             message=f"{sender_label} submitted '{complaint.title}' ({complaint.priority} priority). Open your Faculty Dashboard to review and accept.",
-            email_to=fac.email,
-            email_badge="New Request",
         )
 
 
@@ -95,8 +85,6 @@ def notify_complaint_assigned(complaint, actor, assignee, department) -> None:
             complaint_id=complaint.complaint_id,
             title=f"Complaint assigned: {complaint.reference_number}",
             message=f"{actor.full_name} assigned '{complaint.title}' to you.",
-            email_to=assignee.email,
-            email_badge="Assigned",
         )
 
 
@@ -115,8 +103,6 @@ def notify_status_changed(complaint, actor, old_status: str | None, new_status: 
             complaint_id=complaint.complaint_id,
             title=f"{complaint.reference_number} is now {new_status}",
             message=f"Your complaint '{complaint.title}' changed from {old_status or 'New'} to {new_status}.",
-            email_to=complaint.user.email,
-            email_badge=new_status,
         )
     # Notify assigned faculty/admin when student confirms close or reopens
     elif complaint.assigned_admin and complaint.assigned_admin_id != actor.user_id:
@@ -126,8 +112,6 @@ def notify_status_changed(complaint, actor, old_status: str | None, new_status: 
             complaint_id=complaint.complaint_id,
             title=f"{complaint.reference_number} {new_status.lower()} by submitter",
             message=f"{actor_label} updated '{complaint.title}' to {new_status}.",
-            email_to=complaint.assigned_admin.email,
-            email_badge=new_status,
         )
 
 
@@ -147,8 +131,6 @@ def notify_comment_added(complaint, author: User) -> None:
                 complaint_id=complaint.complaint_id,
                 title=f"New reply on {complaint.reference_number}",
                 message=f"{label} posted a new message on '{complaint.title}'.",
-                email_to=target.email,
-                email_badge="New Reply",
             )
     else:
         if complaint.user and complaint.user_id != author.user_id:
@@ -157,8 +139,6 @@ def notify_comment_added(complaint, author: User) -> None:
                 complaint_id=complaint.complaint_id,
                 title=f"New reply on {complaint.reference_number}",
                 message=f"{author.full_name} replied to your complaint '{complaint.title}'.",
-                email_to=complaint.user.email,
-                email_badge="New Reply",
             )
 
 
@@ -169,8 +149,6 @@ def notify_faculty_pending_approval(faculty_user: User) -> None:
             user_id=admin.user_id,
             title="New faculty account awaiting approval",
             message=f"{faculty_user.full_name} ({faculty_user.email}) verified their email and awaits Faculty approval.",
-            email_to=current_app.config.get("SUPPORT_EMAIL") or admin.email,
-            email_badge="Approval Needed",
         )
 
 
@@ -179,8 +157,6 @@ def notify_faculty_approved(faculty_user: User) -> None:
         user_id=faculty_user.user_id,
         title="Your Faculty account is approved",
         message="An administrator has approved your ResolveDesk Faculty account. You can now log in and receive complaints.",
-        email_to=faculty_user.email,
-        email_badge="Account Approved",
     )
 
 
@@ -197,8 +173,6 @@ def notify_sla_overdue(overdue_complaints: list) -> int:
             user_id=admin.user_id,
             title=f"SLA Alert: {len(overdue_complaints)} overdue complaint(s)",
             message=msg,
-            email_to=current_app.config.get("SUPPORT_EMAIL") or admin.email,
-            email_badge="SLA Alert",
         )
         count += 1
     return count
