@@ -388,3 +388,11 @@ def test_admin_delete_user_allows_reregistration_and_keeps_admin_sidebar(app, cl
         assert reborn.role == "USER"
         assert reborn.roll_number == "24K61A4705"
 
+    # Re-registered STUDENT in CSE must NOT inflate Admin -> Departments STAFF count!
+    client.post("/login", data={"email": "upgadmin@sasi.ac.in", "password": "AdminPass1"})
+    depts_html = client.get("/admin/departments").data.decode("utf-8")
+    import re as _re
+    cse_block = _re.search(r"Computer Science and Engineering and Allied Branches.*?</tr>", depts_html, _re.S)
+    assert cse_block is not None
+    assert ">0</td>" in cse_block.group(0)
+

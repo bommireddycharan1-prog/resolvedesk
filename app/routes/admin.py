@@ -481,6 +481,11 @@ def departments():
             User.department_id,
             func.count(User.user_id).label("staff_count"),
         )
+        .filter(
+            User.role == "FACULTY",
+            User.is_active.is_(True),
+            User.is_faculty_approved.is_(True),
+        )
         .group_by(User.department_id)
         .subquery()
     )
