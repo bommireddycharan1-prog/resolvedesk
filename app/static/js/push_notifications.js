@@ -141,9 +141,9 @@
   function updateTabAndBellBadge(count) {
     const n = Number(count) || 0;
     document.title = n > 0 ? "(" + n + ") " + baseTitle : baseTitle;
-    document.querySelectorAll(".notif-bell-badge, .icon-btn-badge").forEach(function (badge) {
+    document.querySelectorAll(".notif-badge, .notif-bell-badge, .icon-btn-badge").forEach(function (badge) {
       if (n > 0) {
-        badge.textContent = n > 99 ? "99+" : String(n);
+        badge.textContent = n >= 10 ? "9+" : String(n);
         badge.style.display = "";
       } else {
         badge.style.display = "none";
@@ -332,9 +332,59 @@
     }
   }
 
-  // Wire buttons on Notifications page
+  // PWA Install / Download App button in topbar
+  let deferredInstallPrompt = null;
+  function isStandaloneApp() {
+    return (
+      window.matchMedia("(display-mode: standalone)").matches ||
+      window.navigator.standalone === true
+    );
+  }
+  function updateInstallBtn() {
+    const installBtn = document.getElementById("pwaInstallBtn");
+    if (!installBtn) return;
+    if (isStandaloneApp()) {
+      installBtn.style.display = "none";
+    } else {
+      installBtn.style.display = "";
+    }
+  }
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    updateInstallBtn();
+  });
+  window.addEventListener("appinstalled", function () {
+    deferredInstallPrompt = null;
+    updateInstallBtn();
+  });
+
+  // Wire buttons on Notifications page & topbar install button
   document.addEventListener("DOMContentLoaded", function () {
     registerSW();
+    updateInstallBtn();
+    const installBtn = document.getElementById("pwaInstallBtn");
+    if (installBtn) {
+      installBtn.addEventListener("click", async function () {
+        if (deferredInstallPrompt) {
+          deferredInstallPrompt.prompt();
+          try {
+            await deferredInstallPrompt.userChoice;
+          } catch (e) {}
+          deferredInstallPrompt = null;
+          updateInstallBtn();
+          return;
+        }
+        const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent || "");
+        showToast({
+          title: "Install ResolveDesk App",
+          message: isIOS
+            ? "On iPhone/iPad: tap the Share button in Safari, then choose 'Add to Home Screen'."
+            : "Open your browser menu (\u22ee) and tap 'Install ResolveDesk' or 'Add to Home Screen'.",
+          url: "/notifications/",
+        });
+      });
+    }
     syncAlertModeUI();
     document.querySelectorAll("[data-alert-mode]").forEach(function (mBtn) {
       mBtn.addEventListener("click", function () {

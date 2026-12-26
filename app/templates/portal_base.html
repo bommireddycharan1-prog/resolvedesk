@@ -176,6 +176,13 @@
           {% endif %}
         </a>
         {{ theme_toggle() }}
+        <button type="button" class="theme-toggle pwa-install-btn" id="pwaInstallBtn" title="Download / Install App" aria-label="Install ResolveDesk App">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+        </button>
         {% block topbar_actions %}
           {% if request.blueprint not in ['admin', 'reports', 'faculty'] and not current_user.is_faculty and not current_user.is_admin %}
             <a href="{{ url_for('complaints.submit') }}" class="btn btn-primary btn-sm topbar-action-btn">
