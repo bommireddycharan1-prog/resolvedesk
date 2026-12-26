@@ -1,0 +1,210 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="820" viewBox="0 0 1280 820" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0,1 L8,5 L0,9" fill="none" stroke="#475569" stroke-width="1.5"/>
+    </marker>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="110%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.07"/>
+    </filter>
+  </defs>
+
+  <!-- Canvas background -->
+  <rect width="1280" height="820" fill="#F8FAFC"/>
+  <rect x="0" y="0" width="1280" height="64" fill="#141B24"/>
+  <text x="32" y="34" font-size="19" font-weight="700" fill="#FFFFFF">Complaint Management System — Entity-Relationship Diagram (3NF)</text>
+  <text x="32" y="53" font-size="12" fill="#94A3B8">Database: complaint_management  |  Engine: InnoDB  |  Core Entities: users, complaints, status_log (+ departments, categories, assignments)</text>
+
+  <!-- Legend -->
+  <g transform="translate(880, 18)">
+    <rect x="0" y="0" width="370" height="28" rx="6" fill="#1E293B" stroke="#334155"/>
+    <text x="14" y="18" font-size="11" fill="#FBBF24" font-weight="700">PK</text>
+    <text x="34" y="18" font-size="11" fill="#CBD5E1">Primary Key</text>
+    <text x="115" y="18" font-size="11" fill="#38BDF8" font-weight="700">FK</text>
+    <text x="135" y="18" font-size="11" fill="#CBD5E1">Foreign Key</text>
+    <text x="215" y="18" font-size="11" fill="#A7F3D0" font-weight="700">UQ</text>
+    <text x="236" y="18" font-size="11" fill="#CBD5E1">Unique</text>
+    <text x="295" y="18" font-size="11" fill="#CBD5E1">1:N  Cardinality</text>
+  </g>
+
+  <!-- RELATIONSHIP CONNECTORS (drawn behind tables) -->
+  <!-- departments -> users (1:N optional) -->
+  <path d="M 310 155 L 430 155" fill="none" stroke="#475569" stroke-width="1.8" stroke-dasharray="5,3"/>
+  <text x="322" y="146" font-size="11" font-weight="700" fill="#334155">1</text>
+  <text x="410" y="146" font-size="11" font-weight="700" fill="#334155">0..N</text>
+  <text x="342" y="170" font-size="10" fill="#64748B">staffs</text>
+
+  <!-- departments -> categories (1:N optional) -->
+  <path d="M 170 250 L 170 365" fill="none" stroke="#475569" stroke-width="1.8" stroke-dasharray="5,3"/>
+  <text x="178" y="272" font-size="11" font-weight="700" fill="#334155">1</text>
+  <text x="178" y="355" font-size="11" font-weight="700" fill="#334155">0..N</text>
+  <text x="178" y="314" font-size="10" fill="#64748B">defaults</text>
+
+  <!-- departments -> complaints (1:N optional) -->
+  <path d="M 310 218 L 352 218 L 352 432 L 430 432" fill="none" stroke="#475569" stroke-width="1.8" stroke-dasharray="5,3"/>
+  <text x="320" y="210" font-size="11" font-weight="700" fill="#334155">1</text>
+  <text x="400" y="424" font-size="11" font-weight="700" fill="#334155">0..N</text>
+  <text x="359" y="330" font-size="10" fill="#64748B">handles</text>
+
+  <!-- categories -> complaints (1:N mandatory) -->
+  <path d="M 310 478 L 430 478" fill="none" stroke="#1B4D7A" stroke-width="2"/>
+  <text x="320" y="470" font-size="11" font-weight="700" fill="#1B4D7A">1</text>
+  <text x="400" y="494" font-size="11" font-weight="700" fill="#1B4D7A">0..N</text>
+  <text x="346" y="470" font-size="10" fill="#1B4D7A">classifies</text>
+
+  <!-- users -> complaints (submits 1:N) -->
+  <path d="M 550 320 L 550 390" fill="none" stroke="#1B4D7A" stroke-width="2"/>
+  <text x="558" y="340" font-size="11" font-weight="700" fill="#1B4D7A">1</text>
+  <text x="558" y="380" font-size="11" font-weight="700" fill="#1B4D7A">0..N</text>
+  <text x="498" y="360" font-size="10" fill="#1B4D7A">submits</text>
+
+  <!-- users -> complaints (assigned_admin 1:N) -->
+  <path d="M 650 320 L 650 390" fill="none" stroke="#475569" stroke-width="1.8" stroke-dasharray="5,3"/>
+  <text x="658" y="340" font-size="11" font-weight="700" fill="#334155">1</text>
+  <text x="658" y="380" font-size="11" font-weight="700" fill="#334155">0..N</text>
+  <text x="658" y="360" font-size="10" fill="#64748B">assigned to</text>
+
+  <!-- complaints -> assignments (1:N) -->
+  <path d="M 760 440 L 822 440 L 822 238 L 885 238" fill="none" stroke="#1B4D7A" stroke-width="2"/>
+  <text x="768" y="432" font-size="11" font-weight="700" fill="#1B4D7A">1</text>
+  <text x="854" y="230" font-size="11" font-weight="700" fill="#1B4D7A">0..N</text>
+  <text x="830" y="340" font-size="10" fill="#1B4D7A">assignments</text>
+
+  <!-- users -> assignments (assigned_by / assigned_to) -->
+  <path d="M 760 158 L 885 158" fill="none" stroke="#475569" stroke-width="1.8"/>
+  <text x="772" y="150" font-size="11" font-weight="700" fill="#334155">1</text>
+  <text x="856" y="150" font-size="11" font-weight="700" fill="#334155">0..N</text>
+  <text x="786" y="173" font-size="10" fill="#64748B">assigned by/to</text>
+
+  <!-- departments -> assignments (1:N optional) -->
+  <path d="M 170 95 L 170 79 L 1060 79 L 1060 95" fill="none" stroke="#475569" stroke-width="1.5" stroke-dasharray="5,3"/>
+  <text x="180" y="92" font-size="10" font-weight="700" fill="#334155">1</text>
+  <text x="1032" y="92" font-size="10" font-weight="700" fill="#334155">0..N</text>
+  <rect x="530" y="69" width="180" height="16" fill="#F8FAFC"/>
+  <text x="538" y="81" font-size="10" fill="#64748B">department assignment history</text>
+
+  <!-- complaints -> status_log (1:N) -->
+  <path d="M 760 580 L 885 580" fill="none" stroke="#1B4D7A" stroke-width="2"/>
+  <text x="772" y="572" font-size="11" font-weight="700" fill="#1B4D7A">1</text>
+  <text x="856" y="572" font-size="11" font-weight="700" fill="#1B4D7A">1..N</text>
+  <text x="795" y="596" font-size="10" fill="#1B4D7A">logs status</text>
+
+  <!-- users -> status_log (changed_by) -->
+  <path d="M 760 288 L 792 288 L 792 505 L 885 505" fill="none" stroke="#475569" stroke-width="1.8"/>
+  <text x="768" y="280" font-size="11" font-weight="700" fill="#334155">1</text>
+  <text x="855" y="497" font-size="11" font-weight="700" fill="#334155">0..N</text>
+  <text x="798" y="405" font-size="10" fill="#64748B" transform="rotate(-90 798 405)">changed_by</text>
+
+  <!-- ==================== ENTITY: departments ==================== -->
+  <g transform="translate(30, 95)" filter="url(#cardShadow)">
+    <rect width="280" height="155" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+    <path d="M0,8 a8,8 0 0,1 8,-8 h264 a8,8 0 0,1 8,8 v28 h-280 z" fill="#334155"/>
+    <text x="14" y="23" font-size="13" font-weight="700" fill="#FFFFFF">departments</text>
+    <text x="208" y="22" font-size="10" fill="#CBD5E1">Lookup</text>
+    <g font-size="11.5" fill="#1E293B">
+      <text x="14" y="56" font-weight="700" fill="#B45309">PK</text><text x="42" y="56" font-weight="600">department_id</text><text x="195" y="56" fill="#64748B">INT</text>
+      <text x="14" y="76" font-weight="700" fill="#047857">UQ</text><text x="42" y="76">department_name</text><text x="195" y="76" fill="#64748B">VARCHAR(100)</text>
+      <text x="42" y="96">description</text><text x="195" y="96" fill="#64748B">VARCHAR(255)</text>
+      <text x="42" y="116">contact_email</text><text x="195" y="116" fill="#64748B">VARCHAR(150)</text>
+      <text x="42" y="136">is_active</text><text x="195" y="136" fill="#64748B">TINYINT(1)</text>
+    </g>
+  </g>
+
+  <!-- ==================== ENTITY: categories ==================== -->
+  <g transform="translate(30, 365)" filter="url(#cardShadow)">
+    <rect width="280" height="165" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+    <path d="M0,8 a8,8 0 0,1 8,-8 h264 a8,8 0 0,1 8,8 v28 h-280 z" fill="#334155"/>
+    <text x="14" y="23" font-size="13" font-weight="700" fill="#FFFFFF">categories</text>
+    <text x="208" y="22" font-size="10" fill="#CBD5E1">Lookup</text>
+    <g font-size="11.5" fill="#1E293B">
+      <text x="14" y="56" font-weight="700" fill="#B45309">PK</text><text x="42" y="56" font-weight="600">category_id</text><text x="195" y="56" fill="#64748B">INT</text>
+      <text x="14" y="76" font-weight="700" fill="#047857">UQ</text><text x="42" y="76">category_name</text><text x="195" y="76" fill="#64748B">VARCHAR(80)</text>
+      <text x="42" y="96">description</text><text x="195" y="96" fill="#64748B">VARCHAR(255)</text>
+      <text x="14" y="116" font-weight="700" fill="#0284C7">FK</text><text x="42" y="116">default_department_id</text><text x="195" y="116" fill="#64748B">INT (NULL)</text>
+      <text x="42" y="136">is_active</text><text x="195" y="136" fill="#64748B">TINYINT(1)</text>
+      <text x="42" y="156">created_at</text><text x="195" y="156" fill="#64748B">DATETIME</text>
+    </g>
+  </g>
+
+  <!-- ==================== ENTITY: users (CORE) ==================== -->
+  <g transform="translate(430, 95)" filter="url(#cardShadow)">
+    <rect width="330" height="225" rx="8" fill="#FFFFFF" stroke="#1B4D7A" stroke-width="2"/>
+    <path d="M0,8 a8,8 0 0,1 8,-8 h314 a8,8 0 0,1 8,8 v28 h-330 z" fill="#1B4D7A"/>
+    <text x="14" y="23" font-size="13" font-weight="700" fill="#FFFFFF">users  (core: user)</text>
+    <text x="275" y="22" font-size="10" fill="#BFDBFE">CORE</text>
+    <g font-size="11.5" fill="#1E293B">
+      <text x="14" y="56" font-weight="700" fill="#B45309">PK</text><text x="42" y="56" font-weight="600">user_id</text><text x="210" y="56" fill="#64748B">INT UNSIGNED</text>
+      <text x="42" y="76">full_name</text><text x="210" y="76" fill="#64748B">VARCHAR(120)</text>
+      <text x="14" y="96" font-weight="700" fill="#047857">UQ</text><text x="42" y="96">email</text><text x="210" y="96" fill="#64748B">VARCHAR(150)</text>
+      <text x="42" y="116">phone</text><text x="210" y="116" fill="#64748B">VARCHAR(20)</text>
+      <text x="42" y="136">password_hash</text><text x="210" y="136" fill="#64748B">VARCHAR(255)</text>
+      <text x="42" y="156">role</text><text x="210" y="156" fill="#64748B">ENUM(USER,ADMIN)</text>
+      <text x="14" y="176" font-weight="700" fill="#0284C7">FK</text><text x="42" y="176">department_id</text><text x="210" y="176" fill="#64748B">INT (NULL)</text>
+      <text x="42" y="196">is_active</text><text x="210" y="196" fill="#64748B">TINYINT(1)</text>
+      <text x="42" y="215">created_at / updated_at</text><text x="210" y="215" fill="#64748B">DATETIME</text>
+    </g>
+  </g>
+
+  <!-- ==================== ENTITY: complaints (CORE) ==================== -->
+  <g transform="translate(430, 390)" filter="url(#cardShadow)">
+    <rect width="330" height="335" rx="8" fill="#FFFFFF" stroke="#1B4D7A" stroke-width="2"/>
+    <path d="M0,8 a8,8 0 0,1 8,-8 h314 a8,8 0 0,1 8,8 v28 h-330 z" fill="#1B4D7A"/>
+    <text x="14" y="23" font-size="13" font-weight="700" fill="#FFFFFF">complaints  (core: complaint)</text>
+    <text x="275" y="22" font-size="10" fill="#BFDBFE">CORE</text>
+    <g font-size="11.5" fill="#1E293B">
+      <text x="14" y="56" font-weight="700" fill="#B45309">PK</text><text x="42" y="56" font-weight="600">complaint_id</text><text x="210" y="56" fill="#64748B">INT UNSIGNED</text>
+      <text x="14" y="76" font-weight="700" fill="#047857">UQ</text><text x="42" y="76">reference_number</text><text x="210" y="76" fill="#64748B">VARCHAR(24)</text>
+      <text x="14" y="96" font-weight="700" fill="#0284C7">FK</text><text x="42" y="96">user_id</text><text x="210" y="96" fill="#64748B">INT NOT NULL</text>
+      <text x="14" y="116" font-weight="700" fill="#0284C7">FK</text><text x="42" y="116">category_id</text><text x="210" y="116" fill="#64748B">INT NOT NULL</text>
+      <text x="14" y="136" font-weight="700" fill="#0284C7">FK</text><text x="42" y="136">department_id</text><text x="210" y="136" fill="#64748B">INT (NULL)</text>
+      <text x="14" y="156" font-weight="700" fill="#0284C7">FK</text><text x="42" y="156">assigned_admin_id</text><text x="210" y="156" fill="#64748B">INT (NULL)</text>
+      <text x="42" y="176">title</text><text x="210" y="176" fill="#64748B">VARCHAR(160)</text>
+      <text x="42" y="196">description</text><text x="210" y="196" fill="#64748B">TEXT</text>
+      <text x="42" y="216">location</text><text x="210" y="216" fill="#64748B">VARCHAR(160)</text>
+      <text x="42" y="236">priority</text><text x="210" y="236" fill="#64748B">ENUM(4 levels)</text>
+      <text x="42" y="256">status</text><text x="210" y="256" fill="#64748B">ENUM(6 states)</text>
+      <text x="42" y="276">resolution_notes</text><text x="210" y="276" fill="#64748B">TEXT (NULL)</text>
+      <text x="42" y="296">created_at / updated_at</text><text x="210" y="296" fill="#64748B">DATETIME</text>
+      <text x="42" y="316">resolved_at / closed_at</text><text x="210" y="316" fill="#64748B">DATETIME (NULL)</text>
+    </g>
+  </g>
+
+  <!-- ==================== ENTITY: assignments ==================== -->
+  <g transform="translate(885, 95)" filter="url(#cardShadow)">
+    <rect width="345" height="190" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+    <path d="M0,8 a8,8 0 0,1 8,-8 h329 a8,8 0 0,1 8,8 v28 h-345 z" fill="#334155"/>
+    <text x="14" y="23" font-size="13" font-weight="700" fill="#FFFFFF">assignments</text>
+    <text x="255" y="22" font-size="10" fill="#CBD5E1">Audit Trail</text>
+    <g font-size="11.5" fill="#1E293B">
+      <text x="14" y="56" font-weight="700" fill="#B45309">PK</text><text x="42" y="56" font-weight="600">assignment_id</text><text x="220" y="56" fill="#64748B">INT UNSIGNED</text>
+      <text x="14" y="76" font-weight="700" fill="#0284C7">FK</text><text x="42" y="76">complaint_id</text><text x="220" y="76" fill="#64748B">INT NOT NULL</text>
+      <text x="14" y="96" font-weight="700" fill="#0284C7">FK</text><text x="42" y="96">assigned_to</text><text x="220" y="96" fill="#64748B">INT (NULL)</text>
+      <text x="14" y="116" font-weight="700" fill="#0284C7">FK</text><text x="42" y="116">department_id</text><text x="220" y="116" fill="#64748B">INT (NULL)</text>
+      <text x="14" y="136" font-weight="700" fill="#0284C7">FK</text><text x="42" y="136">assigned_by</text><text x="220" y="136" fill="#64748B">INT NOT NULL</text>
+      <text x="42" y="156">assignment_note</text><text x="220" y="156" fill="#64748B">VARCHAR(500)</text>
+      <text x="42" y="176">assigned_at</text><text x="220" y="176" fill="#64748B">DATETIME</text>
+    </g>
+  </g>
+
+  <!-- ==================== ENTITY: status_log (CORE) ==================== -->
+  <g transform="translate(885, 455)" filter="url(#cardShadow)">
+    <rect width="345" height="190" rx="8" fill="#FFFFFF" stroke="#1B4D7A" stroke-width="2"/>
+    <path d="M0,8 a8,8 0 0,1 8,-8 h329 a8,8 0 0,1 8,8 v28 h-345 z" fill="#1B4D7A"/>
+    <text x="14" y="23" font-size="13" font-weight="700" fill="#FFFFFF">status_log  (core: status_log)</text>
+    <text x="290" y="22" font-size="10" fill="#BFDBFE">CORE</text>
+    <g font-size="11.5" fill="#1E293B">
+      <text x="14" y="56" font-weight="700" fill="#B45309">PK</text><text x="42" y="56" font-weight="600">log_id</text><text x="220" y="56" fill="#64748B">INT UNSIGNED</text>
+      <text x="14" y="76" font-weight="700" fill="#0284C7">FK</text><text x="42" y="76">complaint_id</text><text x="220" y="76" fill="#64748B">INT NOT NULL</text>
+      <text x="14" y="96" font-weight="700" fill="#0284C7">FK</text><text x="42" y="96">changed_by</text><text x="220" y="96" fill="#64748B">INT NOT NULL</text>
+      <text x="42" y="116">previous_status</text><text x="220" y="116" fill="#64748B">VARCHAR(20) NULL</text>
+      <text x="42" y="136">new_status</text><text x="220" y="136" fill="#64748B">ENUM(6 states)</text>
+      <text x="42" y="156">note</text><text x="220" y="156" fill="#64748B">VARCHAR(500)</text>
+      <text x="42" y="176">changed_at</text><text x="220" y="176" fill="#64748B">DATETIME</text>
+    </g>
+  </g>
+
+  <!-- Normalization footer note -->
+  <rect x="30" y="752" width="1220" height="46" rx="6" fill="#EDF3F8" stroke="#CBD5E1"/>
+  <text x="48" y="772" font-size="11.5" font-weight="700" fill="#1B4D7A">Normalization Summary (3NF):</text>
+  <text x="242" y="772" font-size="11.5" fill="#334155">1NF: All attributes are atomic; repeating status/assignment history moved to status_log &amp; assignments.</text>
+  <text x="48" y="789" font-size="11.5" fill="#334155">2NF: All tables use single-column surrogate primary keys (zero partial dependencies).  |  3NF: Lookup entities (departments, categories) eliminate transitive dependencies.</text>
+</svg>

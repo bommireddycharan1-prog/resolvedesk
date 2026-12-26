@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% from "_macros.html" import brand_logo, render_flashes, theme_toggle %}
+
+{% block title %}{{ 'Verify Reset Code' if purpose == 'RESET' else 'Verify College Email' }} — ResolveDesk{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
+{% endblock %}
+
+{% block body %}
+<div class="auth-shell">
+  {{ theme_toggle('auth-theme-toggle') }}
+  <aside class="auth-aside">
+    <a href="{{ url_for('public.index') }}">
+      {{ brand_logo(sub="SASI Institute Portal") }}
+    </a>
+
+    <div class="auth-aside-body">
+      <div class="auth-aside-kicker">Email Verification</div>
+      <h1>{{ 'Confirm your identity to reset password.' if purpose == 'RESET' else 'Confirm ownership of your college inbox.' }}</h1>
+      <p>Enter the 6-digit single-use verification code sent to your email address. Never share this code with anyone.</p>
+      <ul class="auth-policy-list">
+        <li>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          Code expires strictly after {{ expiry_minutes }} minutes.
+        </li>
+        <li>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          Maximum 5 incorrect attempts per code; resending invalidates prior codes.
+        </li>
+      </ul>
+    </div>
+
+    <div class="auth-aside-foot">
+      Check your Spam or Promotions folder if the email does not arrive within 1 minute.
+    </div>
+  </aside>
+
+  <main class="auth-main">
+    <div class="auth-mobile-brand">
+      <a href="{{ url_for('public.index') }}">{{ brand_logo(sub="SASI Institute Portal") }}</a>
+    </div>
+
+    <div class="auth-panel">
+      <a href="{{ back_url }}" class="auth-back">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+        {{ back_label }}
+      </a>
+
+      <div class="auth-header">
+        <h2>{{ 'Enter reset code' if purpose == 'RESET' else 'Verify your college email' }}</h2>
+        <p>{{ 'Step 2 of 3 &middot; Enter the 6-digit code sent to your email.'|safe if purpose == 'RESET' else 'Step 2 of 2 &middot; Enter the 6-digit code to activate your account.'|safe }}</p>
+      </div>
+
+      <div class="otp-recipient">
+        Verification code sent to <strong>{{ masked_email }}</strong>
+      </div>
+
+      {{ render_flashes() }}
+
+      {% if error_msg %}
+      <div class="alert alert-danger" style="margin-bottom:16px;" role="alert">
+        <div class="alert-body">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span>{{ error_msg }}</span>
+        </div>
+      </div>
+      {% endif %}
+
+      <form method="POST" action="{{ form_action }}" class="auth-form" data-loading>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="otp" id="otpHiddenValue" value="">
+
+        <div class="form-group">
+          <label class="form-label" for="otp_d1">6-digit verification code</label>
+          <div class="otp-inputs" id="otpInputs">
+            <input type="text" id="otp_d1" name="d1" class="otp-digit {{ 'has-error' if error_msg else '' }}" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="one-time-code" aria-label="Digit 1" required autofocus>
+            <input type="text" name="d2" class="otp-digit {{ 'has-error' if error_msg else '' }}" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 2" required>
+            <input type="text" name="d3" class="otp-digit {{ 'has-error' if error_msg else '' }}" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 3" required>
+            <input type="text" name="d4" class="otp-digit {{ 'has-error' if error_msg else '' }}" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 4" required>
+            <input type="text" name="d5" class="otp-digit {{ 'has-error' if error_msg else '' }}" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 5" required>
+            <input type="text" name="d6" class="otp-digit {{ 'has-error' if error_msg else '' }}" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 6" required>
+          </div>
+          <span class="form-hint">You can paste all 6 digits directly. Expires in {{ expiry_minutes }} minutes.</span>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block" data-loading-text="Verifying...">
+          Verify Code
+        </button>
+      </form>
+
+      <div class="otp-meta">
+        <span id="otpCountdown">Didn't receive the code?</span>
+        <form method="POST" action="{{ resend_action }}" style="margin:0;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="otp-resend-btn" id="otpResendBtn" data-cooldown="{{ cooldown_remaining }}">
+            Resend code
+          </button>
+        </form>
+      </div>
+    </div>
+  </main>
+</div>
+{% endblock %}

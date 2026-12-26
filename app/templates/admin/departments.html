@@ -1,0 +1,97 @@
+{% extends "portal_base.html" %}
+
+{% block title %}Departments — ResolveDesk Admin{% endblock %}
+{% block topbar_title %}Department Management{% endblock %}
+
+{% block portal_content %}
+<div class="page-header">
+  <div>
+    <h1>Campus Departments</h1>
+    <p>Manage operational units responsible for complaint assignment and resolution.</p>
+  </div>
+</div>
+
+<div class="detail-grid">
+  <section class="panel">
+    <div class="panel-header">
+      <div>
+        <h2 class="panel-title">Registered Departments</h2>
+        <p class="panel-subtitle">{{ department_rows|length }} operational unit{{ '' if department_rows|length == 1 else 's' }}</p>
+      </div>
+    </div>
+    {% if department_rows %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Department</th>
+            <th>Contact Email</th>
+            <th class="text-right">Staff</th>
+            <th class="text-right">Complaints</th>
+            <th>Status</th>
+            <th class="text-right">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for dept, complaint_count, staff_count in department_rows %}
+          <tr>
+            <td>
+              <strong style="color:var(--text-heading); font-weight:600; display:block;">{{ dept.department_name }}</strong>
+              {% if dept.description %}<span class="table-sub">{{ dept.description }}</span>{% endif %}
+            </td>
+            <td style="font-size:0.8125rem;">{{ dept.contact_email or '—' }}</td>
+            <td class="text-right tabular">{{ staff_count }}</td>
+            <td class="text-right tabular">{{ complaint_count }}</td>
+            <td>
+              {% if dept.is_active %}
+                <span class="badge badge-resolved"><span class="badge-dot"></span>Active</span>
+              {% else %}
+                <span class="badge badge-closed"><span class="badge-dot"></span>Inactive</span>
+              {% endif %}
+            </td>
+            <td class="text-right">
+              <form method="POST" action="{{ url_for('admin.toggle_department', department_id=dept.department_id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn {{ 'btn-danger-outline' if dept.is_active else 'btn-secondary' }} btn-sm">
+                  {{ 'Deactivate' if dept.is_active else 'Activate' }}
+                </button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <h3>No departments found</h3>
+      <p>Use the form on the right to add the first campus department.</p>
+    </div>
+    {% endif %}
+  </section>
+
+  <aside class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title">Add Department</h2>
+    </div>
+    <div class="panel-body">
+      <form method="POST" action="{{ url_for('admin.departments') }}" style="display:flex; flex-direction:column; gap:14px;" data-loading>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-group">
+          <label for="department_name" class="form-label">Department name <span class="req">*</span></label>
+          <input type="text" id="department_name" name="department_name" class="form-control" placeholder="e.g., Library Services" minlength="2" maxlength="100" required>
+        </div>
+        <div class="form-group">
+          <label for="contact_email" class="form-label">Contact email</label>
+          <input type="email" id="contact_email" name="contact_email" class="form-control" placeholder="dept@sasi.ac.in" maxlength="150">
+        </div>
+        <div class="form-group">
+          <label for="description" class="form-label">Description</label>
+          <textarea id="description" name="description" rows="3" class="form-control" maxlength="255" placeholder="Brief summary of responsibilities..."></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" data-loading-text="Adding...">Add Department</button>
+      </form>
+    </div>
+  </aside>
+</div>
+{% endblock %}

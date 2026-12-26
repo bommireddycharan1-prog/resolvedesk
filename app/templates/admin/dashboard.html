@@ -1,0 +1,171 @@
+{% extends "portal_base.html" %}
+{% from "_macros.html" import status_badge, priority_tag %}
+
+{% block title %}Admin Dashboard — ResolveDesk{% endblock %}
+{% block topbar_title %}Admin Dashboard{% endblock %}
+
+{% block topbar_actions %}
+<form method="POST" action="{{ url_for('admin.check_sla') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button type="submit" class="btn btn-secondary btn-sm" title="Send alerts for overdue complaints">Check SLA{% if data.kpis.overdue > 0 %} ({{ data.kpis.overdue }}){% endif %}</button>
+</form>
+<a href="{{ url_for('reports.export_csv', type='complaints') }}" class="btn btn-secondary btn-sm">Export CSV</a>
+<a href="{{ url_for('admin.complaints') }}" class="btn btn-primary btn-sm">Manage Complaints</a>
+{% endblock %}
+
+{% block portal_content %}
+<div class="page-header">
+  <div>
+    <h1>Operations Overview</h1>
+    <p>Live complaint metrics, department workload, and resolution performance from MySQL.</p>
+  </div>
+</div>
+
+<div class="kpi-strip kpi-strip-6">
+  <div class="kpi-cell">
+    <div class="kpi-label">Total</div>
+    <div class="kpi-value">{{ data.kpis.total }}</div>
+    <div class="kpi-meta">All complaints</div>
+  </div>
+  <div class="kpi-cell">
+    <div class="kpi-label">Pending</div>
+    <div class="kpi-value accent-warning">{{ data.kpis.pending }}</div>
+    <div class="kpi-meta">Needs triage</div>
+  </div>
+  <div class="kpi-cell">
+    <div class="kpi-label">Assigned</div>
+    <div class="kpi-value accent-info">{{ data.kpis.assigned }}</div>
+    <div class="kpi-meta">Routed to team</div>
+  </div>
+  <div class="kpi-cell">
+    <div class="kpi-label">In Progress</div>
+    <div class="kpi-value accent-cyan">{{ data.kpis.in_progress }}</div>
+    <div class="kpi-meta">Active work</div>
+  </div>
+  <div class="kpi-cell">
+    <div class="kpi-label">Resolved</div>
+    <div class="kpi-value accent-success">{{ data.kpis.resolved }}</div>
+    <div class="kpi-meta">{{ data.kpis.closed }} closed</div>
+  </div>
+  <div class="kpi-cell">
+    <div class="kpi-label">High Priority</div>
+    <div class="kpi-value accent-danger">{{ data.kpis.high_priority_open }}</div>
+    <div class="kpi-meta">{{ data.kpis.overdue }} overdue SLA</div>
+  </div>
+</div>
+
+<div class="charts-grid">
+  <section class="panel">
+    <div class="panel-header">
+      <div>
+        <h2 class="panel-title">Complaints by Category</h2>
+        <p class="panel-subtitle">SQL LEFT JOIN &amp; GROUP BY aggregation</p>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="chart-box">
+        <canvas id="categoryChart" aria-label="Complaints by category chart"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-header">
+      <div>
+        <h2 class="panel-title">Status Distribution</h2>
+        <p class="panel-subtitle">Live counts across all 6 lifecycle states</p>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="chart-box">
+        <canvas id="statusChart" aria-label="Complaint status distribution chart"></canvas>
+      </div>
+    </div>
+  </section>
+</div>
+
+<section class="panel">
+  <div class="panel-header">
+    <div>
+      <h2 class="panel-title">Submission &amp; Resolution Trend</h2>
+      <p class="panel-subtitle">Monthly complaint volume (Avg resolution time: <strong>{{ data.kpis.avg_resolution_hours }} hrs</strong>)</p>
+    </div>
+    <a href="{{ url_for('reports.index') }}" class="btn btn-secondary btn-sm">Full Reports</a>
+  </div>
+  <div class="panel-body">
+    <div class="chart-box" style="height:240px;">
+      <canvas id="trendChart" aria-label="Monthly complaint trend chart"></canvas>
+    </div>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-header">
+    <div>
+      <h2 class="panel-title">Recent Complaints</h2>
+      <p class="panel-subtitle">Latest submissions requiring review or tracking</p>
+    </div>
+    <a href="{{ url_for('admin.complaints') }}" class="btn btn-secondary btn-sm">View all</a>
+  </div>
+
+  {% if data.recent_complaints %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Reference</th>
+          <th>Complaint</th>
+          <th>Submitted By</th>
+          <th>Category</th>
+          <th>Priority</th>
+          <th>Status</th>
+          <th class="text-right">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in data.recent_complaints %}
+        <tr>
+          <td class="mono" style="font-size:0.8125rem; white-space:nowrap;">{{ c.reference_number }}</td>
+          <td>
+            <a href="{{ url_for('admin.complaint_detail', complaint_id=c.complaint_id) }}" class="table-title-link">{{ c.title }}</a>
+            <span class="table-sub">{{ c.department.department_name if c.department else 'Unassigned' }}</span>
+          </td>
+          <td>
+            {% if c.is_anonymous %}
+              <span class="badge badge-anonymous">Anonymous</span>
+            {% else %}
+              {{ c.user.full_name if c.user else '—' }}
+            {% endif %}
+          </td>
+          <td>{{ c.category.category_name if c.category else '—' }}</td>
+          <td>{{ priority_tag(c.priority) }}</td>
+          <td>{{ status_badge(c.status) }}</td>
+          <td class="text-right">
+            <a href="{{ url_for('admin.complaint_detail', complaint_id=c.complaint_id) }}" class="btn btn-secondary btn-sm">Manage</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <h3>No complaints in the system yet</h3>
+    <p>Once users submit complaints, they will appear here automatically.</p>
+  </div>
+  {% endif %}
+</section>
+
+<script type="application/json" id="analyticsData">
+{{ {
+  "status_chart": data.status_chart,
+  "category_chart": data.category_chart,
+  "trend_chart": data.trend_chart
+} | tojson }}
+</script>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

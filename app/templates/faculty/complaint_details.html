@@ -1,0 +1,202 @@
+{% extends "portal_base.html" %}
+{% from "_macros.html" import status_badge, priority_tag, sla_badge, conversation_panel %}
+
+{% block title %}{{ complaint.reference_number }} — Faculty Desk{% endblock %}
+{% block topbar_title %}Complaint Details{% endblock %}
+
+{% block portal_content %}
+<div class="breadcrumb">
+  <a href="{{ url_for('faculty.dashboard') }}">Faculty Dashboard</a>
+  <span>/</span>
+  <span class="mono">{{ complaint.reference_number }}</span>
+</div>
+
+<div class="page-header">
+  <div>
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px;">
+      <span class="mono" style="font-size:0.875rem; font-weight:600; color:var(--brand-text);">{{ complaint.reference_number }}</span>
+      <button type="button" class="copy-ref" data-copy="{{ complaint.reference_number }}">Copy ID</button>
+      {{ status_badge(complaint.status) }}
+      {{ priority_tag(complaint.priority) }}
+      {{ sla_badge(complaint) }}
+      {% if complaint.is_anonymous %}
+        <span class="badge badge-anonymous">Anonymous</span>
+      {% endif %}
+    </div>
+    <h1>{{ complaint.title }}</h1>
+  </div>
+  {% if can_accept %}
+  <form method="POST" action="{{ url_for('faculty.accept', complaint_id=complaint.complaint_id) }}" data-loading>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-primary" data-loading-text="Accepting...">Accept Complaint</button>
+  </form>
+  {% endif %}
+</div>
+
+<div class="detail-grid">
+  <div>
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Complaint Description</h2>
+        <span class="table-sub tabular">Submitted {{ complaint.created_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+      </div>
+      <div class="panel-body">
+        <div class="detail-description">{{ complaint.description }}</div>
+        {% if complaint.location %}
+        <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border-subtle); font-size:0.84375rem;">
+          <strong style="color:var(--text-heading);">Location:</strong> {{ complaint.location }}
+        </div>
+        {% endif %}
+      </div>
+    </section>
+
+    {% if complaint.resolution_notes %}
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Resolution Summary</h2>
+      </div>
+      <div class="panel-body">
+        <div class="resolution-box">{{ complaint.resolution_notes }}</div>
+        {% if complaint.student_rating %}
+        <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border-subtle); font-size:0.84375rem;">
+          <strong style="color:var(--text-heading);">Submitter Rating: {{ complaint.student_rating }} / 5 ★</strong>
+          {% if complaint.student_feedback %}<div style="color:var(--text-muted); margin-top:3px;">{{ complaint.student_feedback }}</div>{% endif %}
+        </div>
+        {% endif %}
+      </div>
+    </section>
+    {% endif %}
+
+    {{ conversation_panel(complaint, current_user) }}
+
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Status History</h2>
+          <p class="panel-subtitle">Complete chronological audit log</p>
+        </div>
+      </div>
+      <div class="panel-body">
+        <ul class="timeline">
+          {% for log in complaint.status_logs|reverse %}
+          <li class="timeline-item">
+            <span class="timeline-dot" aria-hidden="true"></span>
+            <div class="timeline-head">
+              {{ status_badge(log.new_status) }}
+              {% if log.previous_status %}<span class="timeline-time">from {{ log.previous_status }}</span>{% endif %}
+              <span class="timeline-time tabular">· {{ log.changed_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+            </div>
+            {% if log.note %}<div class="timeline-note">{{ log.note }}</div>{% endif %}
+            <div class="timeline-actor">
+              By {% if complaint.is_anonymous and log.changed_by == complaint.user_id %}Anonymous Student{% else %}{{ log.actor.full_name if log.actor else 'System' }}{% endif %}
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </section>
+  </div>
+
+  <div>
+    {% if can_accept %}
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Accept Request</h2>
+      </div>
+      <div class="panel-body">
+        <p style="font-size:0.84375rem; color:var(--text-secondary); margin-bottom:14px;">
+          Accepting moves this complaint to <strong>In Progress</strong>, assigns it to you, and removes it from any other selected faculty queues.
+        </p>
+        <form method="POST" action="{{ url_for('faculty.accept', complaint_id=complaint.complaint_id) }}" data-loading>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-primary btn-block" data-loading-text="Accepting...">Accept Complaint</button>
+        </form>
+      </div>
+    </section>
+    {% elif next_statuses %}
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Update Progress</h2>
+      </div>
+      <div class="panel-body">
+        <form method="POST" action="{{ url_for('faculty.change_status', complaint_id=complaint.complaint_id) }}" style="display:flex; flex-direction:column; gap:14px;" data-loading>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="form-group">
+            <label for="newStatusSelect" class="form-label">New status <span class="req">*</span></label>
+            <select id="newStatusSelect" name="new_status" class="form-control" required>
+              {% for s in next_statuses %}
+                <option value="{{ s }}">{{ s }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="status_note" class="form-label">Status note</label>
+            <textarea id="status_note" name="status_note" rows="3" class="form-control" placeholder="Add progress update for the student..."></textarea>
+          </div>
+          <div class="form-group">
+            <label for="statusResolutionNotes" class="form-label">
+              Resolution notes <span class="req" id="resolutionRequiredHint" style="display:none;">*</span>
+            </label>
+            <textarea id="statusResolutionNotes" name="resolution_notes" rows="3" class="form-control"
+                      data-has-existing="{{ 'true' if complaint.resolution_notes else 'false' }}"
+                      placeholder="Required when marking Resolved...">{{ complaint.resolution_notes or '' }}</textarea>
+          </div>
+          <button type="submit" class="btn btn-primary btn-block" data-loading-text="Updating...">Update Status</button>
+        </form>
+      </div>
+    </section>
+    {% endif %}
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Student Details</h2>
+      </div>
+      <div class="panel-body">
+        {% if complaint.is_anonymous %}
+        <div class="meta-list">
+          <div class="meta-item">
+            <span class="meta-label">Submitter</span>
+            <span class="meta-value"><span class="badge badge-anonymous">Anonymous Student</span></span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Privacy Notice</span>
+            <span class="meta-value" style="font-weight:400; color:var(--text-muted); font-size:0.8125rem; line-height:1.5;">
+              The submitter chose to remain anonymous. Name, roll number, email, department, branch, year, and section are hidden.
+            </span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Category</span>
+            <span class="meta-value">{{ complaint.category.category_name if complaint.category else '—' }}</span>
+          </div>
+        </div>
+        {% else %}
+        <div class="meta-list">
+          <div class="meta-item">
+            <span class="meta-label">Name</span>
+            <span class="meta-value">{{ complaint.user.full_name }}</span>
+          </div>
+          {% if complaint.user.roll_number %}
+          <div class="meta-item">
+            <span class="meta-label">Roll Number</span>
+            <span class="meta-value mono">{{ complaint.user.roll_number }}</span>
+          </div>
+          {% endif %}
+          <div class="meta-item">
+            <span class="meta-label">Department</span>
+            <span class="meta-value">{{ complaint.department.department_name if complaint.department else '—' }}</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Category</span>
+            <span class="meta-value">{{ complaint.category.category_name if complaint.category else '—' }}</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Email</span>
+            <span class="meta-value">{{ complaint.user.email }}</span>
+          </div>
+        </div>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

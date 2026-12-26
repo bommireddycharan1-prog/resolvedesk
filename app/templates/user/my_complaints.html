@@ -1,0 +1,112 @@
+{% extends "portal_base.html" %}
+{% from "_macros.html" import status_badge, priority_tag, render_pagination %}
+
+{% block title %}My Complaints — ResolveDesk{% endblock %}
+{% block topbar_title %}My Complaints{% endblock %}
+{% block topbar_actions %}{% endblock %}
+
+{% block portal_content %}
+<div class="page-header">
+  <div>
+    <h1>My Complaints</h1>
+    <p>Search, filter, and track every complaint submitted from your account.</p>
+  </div>
+  <a href="{{ url_for('complaints.submit') }}" class="btn btn-primary">New Complaint</a>
+</div>
+
+<section class="panel">
+  <form method="GET" action="{{ url_for('complaints.my_complaints') }}" class="filter-bar">
+    <div class="filter-search">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="search" name="q" value="{{ filters.q }}" class="form-control" placeholder="Search reference ID, title, or location...">
+    </div>
+
+    <select name="status" class="form-control filter-select" aria-label="Filter by status">
+      <option value="">All statuses</option>
+      {% for s in statuses %}
+        <option value="{{ s }}" {{ 'selected' if filters.status == s else '' }}>{{ s }}</option>
+      {% endfor %}
+    </select>
+
+    <select name="category_id" class="form-control filter-select" aria-label="Filter by category">
+      <option value="">All categories</option>
+      {% for cat in categories %}
+        <option value="{{ cat.category_id }}" {{ 'selected' if filters.category_id == (cat.category_id|string) else '' }}>{{ cat.category_name }}</option>
+      {% endfor %}
+    </select>
+
+    <select name="sort" class="form-control filter-select" aria-label="Sort order">
+      <option value="newest" {{ 'selected' if filters.sort == 'newest' else '' }}>Newest first</option>
+      <option value="oldest" {{ 'selected' if filters.sort == 'oldest' else '' }}>Oldest first</option>
+      <option value="updated" {{ 'selected' if filters.sort == 'updated' else '' }}>Recently updated</option>
+      <option value="priority" {{ 'selected' if filters.sort == 'priority' else '' }}>Highest priority</option>
+    </select>
+
+    <button type="submit" class="btn btn-secondary">Apply</button>
+    {% if filters.q or filters.status or filters.category_id or filters.sort != 'newest' %}
+      <a href="{{ url_for('complaints.my_complaints') }}" class="btn btn-ghost btn-sm">Clear</a>
+    {% endif %}
+  </form>
+
+  {% if complaints %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Reference</th>
+          <th>Title</th>
+          <th>Category</th>
+          <th>Priority</th>
+          <th>Status</th>
+          <th>Submitted</th>
+          <th>Last Updated</th>
+          <th class="text-right">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in complaints %}
+        <tr>
+          <td class="mono" style="font-size:0.8125rem; white-space:nowrap;">{{ c.reference_number }}</td>
+          <td>
+            <a href="{{ url_for('complaints.detail', complaint_id=c.complaint_id) }}" class="table-title-link">{{ c.title }}</a>
+            <span class="table-sub">
+              {% if c.location %}{{ c.location }}{% endif %}
+              {% if c.is_anonymous %}<span class="badge badge-anonymous" style="margin-left:{{ '6px' if c.location else '0' }};">Anonymous</span>{% endif %}
+            </span>
+          </td>
+          <td>{{ c.category.category_name if c.category else '—' }}</td>
+          <td>{{ priority_tag(c.priority) }}</td>
+          <td>{{ status_badge(c.status) }}</td>
+          <td class="tabular" style="font-size:0.8125rem; white-space:nowrap;">{{ c.created_at.strftime('%d %b %Y') }}</td>
+          <td class="tabular" style="font-size:0.8125rem; color:var(--text-muted); white-space:nowrap;">{{ c.updated_at.strftime('%d %b %Y') }}</td>
+          <td class="text-right">
+            <a href="{{ url_for('complaints.detail', complaint_id=c.complaint_id) }}" class="btn btn-secondary btn-sm">View</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ render_pagination(pagination, 'complaints.my_complaints', filters) }}
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-icon">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    </div>
+    <h3>No complaints found</h3>
+    <p>
+      {% if filters.q or filters.status or filters.category_id %}
+        No records match your current search or filter criteria. Try clearing the filters.
+      {% else %}
+        You have not submitted any complaints yet.
+      {% endif %}
+    </p>
+    {% if filters.q or filters.status or filters.category_id %}
+      <a href="{{ url_for('complaints.my_complaints') }}" class="btn btn-secondary btn-sm">Reset filters</a>
+    {% else %}
+      <a href="{{ url_for('complaints.submit') }}" class="btn btn-primary btn-sm">Submit a complaint</a>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

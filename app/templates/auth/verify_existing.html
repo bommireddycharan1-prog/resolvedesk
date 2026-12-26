@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "_macros.html" import brand_logo, render_flashes, theme_toggle %}
+
+{% block title %}Verify Existing Account — ResolveDesk{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
+{% endblock %}
+
+{% block body %}
+<div class="auth-shell">
+  {{ theme_toggle('auth-theme-toggle') }}
+  <aside class="auth-aside">
+    <a href="{{ url_for('public.index') }}">
+      {{ brand_logo(sub="SASI Institute Portal") }}
+    </a>
+    <div class="auth-aside-body">
+      <div class="auth-aside-kicker">Account Verification</div>
+      <h1>Verify your existing college account.</h1>
+      <p>Unverified accounts created before email OTP verification was enabled must confirm their <span class="mono">@{{ allowed_email_domain }}</span> inbox before signing in.</p>
+    </div>
+    <div class="auth-aside-foot">
+      Non-@{{ allowed_email_domain }} legacy accounts can be verified directly by an administrator.
+    </div>
+  </aside>
+
+  <main class="auth-main">
+    <div class="auth-mobile-brand">
+      <a href="{{ url_for('public.index') }}">{{ brand_logo(sub="SASI Institute Portal") }}</a>
+    </div>
+    <div class="auth-panel">
+      <a href="{{ url_for('auth.login') }}" class="auth-back">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+        Back to login
+      </a>
+      <div class="auth-header">
+        <h2>Verify email address</h2>
+        <p>Enter your <span class="mono">@{{ allowed_email_domain }}</span> email to receive a 6-digit verification code.</p>
+      </div>
+      {{ render_flashes() }}
+      <form method="POST" action="{{ url_for('auth.verify_existing') }}" class="auth-form" data-loading>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-group">
+          <label for="email" class="form-label">College email <span class="req">*</span></label>
+          <input type="email" id="email" name="email" class="form-control" value="{{ email_value }}"
+                 placeholder="you@{{ allowed_email_domain }}" autocomplete="email" required autofocus>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" data-loading-text="Sending code...">
+          Send Verification Code
+        </button>
+      </form>
+    </div>
+  </main>
+</div>
+{% endblock %}

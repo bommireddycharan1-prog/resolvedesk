@@ -1,0 +1,269 @@
+{% extends "portal_base.html" %}
+{% from "_macros.html" import status_badge, priority_tag, sla_badge, conversation_panel %}
+
+{% block title %}{{ complaint.reference_number }} — ResolveDesk{% endblock %}
+{% block topbar_title %}Complaint Details{% endblock %}
+
+{% block portal_content %}
+<div class="breadcrumb">
+  <a href="{{ url_for('user.dashboard') }}">Dashboard</a>
+  <span>/</span>
+  <a href="{{ url_for('complaints.my_complaints') }}">My Complaints</a>
+  <span>/</span>
+  <span class="mono">{{ complaint.reference_number }}</span>
+</div>
+
+<div class="page-header">
+  <div>
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px;">
+      <span class="mono" style="font-size:0.875rem; font-weight:600; color:var(--brand-text);">{{ complaint.reference_number }}</span>
+      <button type="button" class="copy-ref" data-copy="{{ complaint.reference_number }}" title="Copy reference number">Copy ID</button>
+      {{ status_badge(complaint.status) }}
+      {{ priority_tag(complaint.priority) }}
+      {{ sla_badge(complaint) }}
+      {% if complaint.is_anonymous %}
+        <span class="badge badge-anonymous">Anonymous</span>
+      {% endif %}
+    </div>
+    <h1>{{ complaint.title }}</h1>
+  </div>
+  {% if complaint.status == 'Pending' and complaint.user_id == current_user.user_id %}
+  <form method="POST" action="{{ url_for('complaints.withdraw', complaint_id=complaint.complaint_id) }}"
+        data-confirm-title="Withdraw complaint?"
+        data-confirm="This will permanently remove {{ complaint.reference_number }} from the queue because it has not been assigned yet."
+        data-confirm-button="Withdraw Complaint"
+        data-confirm-style="danger">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-danger-outline btn-sm">Withdraw Complaint</button>
+  </form>
+  {% endif %}
+</div>
+
+{# Visual Lifecycle Progress Stepper — never marks future unreached stages as complete #}
+<section class="panel">
+  <div class="panel-header">
+    <div>
+      <h2 class="panel-title">Progress Tracker</h2>
+      <p class="panel-subtitle">
+        {% if complaint.status == 'Reopened' %}
+          This complaint has been reopened for follow-up review.
+        {% else %}
+          Current lifecycle stage based on live status history
+        {% endif %}
+      </p>
+    </div>
+  </div>
+  <div class="panel-body">
+    <div class="stepper" role="list" aria-label="Complaint status progress">
+      {% for stage in timeline_stages %}
+        {% set idx = loop.index0 %}
+        {% set is_current = (stage == complaint.status) %}
+        {% set is_done = (stage in reached_statuses) and (idx < current_stage_index) %}
+        {% if stage == 'Closed' and complaint.status == 'Closed' %}
+          {% set is_done = true %}
+          {% set is_current = false %}
+        {% endif %}
+        <div class="stepper-step {{ 'is-done' if is_done else ('is-current' if is_current else '') }}" role="listitem">
+          <div class="stepper-node">
+            {% if is_done %}
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+            {% else %}
+              {{ loop.index }}
+            {% endif %}
+          </div>
+          <span class="stepper-label">{{ 'Submitted' if stage == 'Pending' else stage }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<div class="detail-grid">
+  <div>
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Complaint Description</h2>
+      </div>
+      <div class="panel-body">
+        <div class="detail-description">{{ complaint.description }}</div>
+      </div>
+    </section>
+
+    {% if complaint.resolution_notes %}
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Resolution Details</h2>
+        {% if complaint.resolved_at %}
+          <span class="table-sub tabular">Resolved {{ complaint.resolved_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+        {% endif %}
+      </div>
+      <div class="panel-body">
+        <div class="resolution-box">{{ complaint.resolution_notes }}</div>
+      </div>
+    </section>
+    {% endif %}
+
+    {% if complaint.status == 'Resolved' and complaint.user_id == current_user.user_id %}
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Was your issue fixed?</h2>
+          <p class="panel-subtitle">Confirm and rate the resolution to close this ticket, or reopen if it still needs work.</p>
+        </div>
+      </div>
+      <div class="panel-body" style="display:flex; flex-direction:column; gap:18px;">
+        <form method="POST" action="{{ url_for('complaints.confirm_resolution', complaint_id=complaint.complaint_id) }}" style="display:flex; flex-direction:column; gap:12px;" data-loading>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="form-group">
+            <label class="form-label">Rate the resolution (optional)</label>
+            <div class="rating-pills">
+              {% for star in range(1, 6) %}
+              <label class="rating-pill">
+                <input type="radio" name="rating" value="{{ star }}" {{ 'checked' if star == 5 else '' }}>
+                <span>{{ star }} ★</span>
+              </label>
+              {% endfor %}
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="resolution_feedback" class="form-label">Feedback (optional)</label>
+            <input type="text" id="resolution_feedback" name="feedback" class="form-control" maxlength="500" placeholder="Short comment on how well the issue was handled">
+          </div>
+          <div>
+            <button type="submit" class="btn btn-primary btn-sm" data-loading-text="Closing...">Confirm &amp; Close Complaint</button>
+          </div>
+        </form>
+
+        <div style="border-top:1px solid var(--border-subtle); padding-top:14px;">
+          <form method="POST" action="{{ url_for('complaints.reopen_by_student', complaint_id=complaint.complaint_id) }}" style="display:flex; gap:8px; flex-wrap:wrap;" data-loading>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="text" name="reopen_reason" class="form-control" style="flex:1 1 240px;" minlength="5" maxlength="450" required placeholder="Not fixed yet? Explain why you want to reopen...">
+            <button type="submit" class="btn btn-danger-outline btn-sm" data-loading-text="Reopening...">Reopen Complaint</button>
+          </form>
+        </div>
+      </div>
+    </section>
+    {% elif complaint.student_rating %}
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Your Resolution Rating</h2>
+      </div>
+      <div class="panel-body">
+        <div style="font-weight:600; color:var(--text-heading);">{{ complaint.student_rating }} / 5 ★</div>
+        {% if complaint.student_feedback %}<p style="font-size:0.84375rem; margin-top:4px;">{{ complaint.student_feedback }}</p>{% endif %}
+      </div>
+    </section>
+    {% endif %}
+
+    {{ conversation_panel(complaint, current_user) }}
+
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Status History</h2>
+          <p class="panel-subtitle">Complete chronological audit log</p>
+        </div>
+      </div>
+      <div class="panel-body">
+        {% if complaint.status_logs %}
+        <ul class="timeline">
+          {% for log in complaint.status_logs|reverse %}
+          <li class="timeline-item">
+            <span class="timeline-dot" aria-hidden="true"></span>
+            <div class="timeline-head">
+              {{ status_badge(log.new_status) }}
+              {% if log.previous_status %}
+                <span class="timeline-time">from {{ log.previous_status }}</span>
+              {% endif %}
+              <span class="timeline-time tabular">· {{ log.changed_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+            </div>
+            {% if log.note %}<div class="timeline-note">{{ log.note }}</div>{% endif %}
+            <div class="timeline-actor">Updated by {{ log.actor.full_name if log.actor else 'System' }}{% if log.actor and log.actor.is_admin %} (Admin){% endif %}</div>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p style="font-size:0.875rem; color:var(--text-muted);">No history entries recorded yet.</p>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+
+  <aside class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title">Ticket Summary</h2>
+    </div>
+    <div class="panel-body">
+      <div class="meta-list">
+        <div class="meta-item">
+          <span class="meta-label">Reference Number</span>
+          <span class="meta-value mono">{{ complaint.reference_number }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Category</span>
+          <span class="meta-value">{{ complaint.category.category_name if complaint.category else '—' }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Priority</span>
+          <span class="meta-value">{{ priority_tag(complaint.priority) }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Location / Area</span>
+          <span class="meta-value">{{ complaint.location or 'Not specified' }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Department</span>
+          <span class="meta-value">{{ complaint.department.department_name if complaint.department else 'Pending routing' }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Privacy</span>
+          <span class="meta-value">
+            {% if complaint.is_anonymous %}
+              <span class="badge badge-anonymous">Anonymous</span>
+              <span class="table-sub" style="margin-top:3px;">Your name, roll no, email &amp; department are hidden from recipients.</span>
+            {% else %}
+              Standard (visible to assigned staff)
+            {% endif %}
+          </span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Accepted By</span>
+          <span class="meta-value">
+            {% if complaint.assigned_admin %}
+              {{ complaint.assigned_admin.full_name }}
+              <span class="badge badge-verified" style="margin-left:6px;"><span class="badge-dot"></span>Accepted</span>
+            {% else %}
+              <span style="color:var(--warning);">Waiting for faculty acceptance</span>
+            {% endif %}
+          </span>
+        </div>
+        {% if complaint.recipients %}
+        <div class="meta-item">
+          <span class="meta-label">Sent To Faculty</span>
+          <span class="meta-value" style="font-weight:400; font-size:0.8125rem;">
+            {% for r in complaint.recipients %}
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:2px 0;">
+                <span>{{ r.faculty.full_name if r.faculty else '—' }}</span>
+                {% if r.response_status == 'Accepted' %}
+                  <span class="badge badge-resolved">Accepted</span>
+                {% elif r.response_status == 'Pending' %}
+                  <span class="badge badge-pending">Pending</span>
+                {% endif %}
+              </div>
+            {% endfor %}
+          </span>
+        </div>
+        {% endif %}
+        <div class="meta-item">
+          <span class="meta-label">Submitted On</span>
+          <span class="meta-value tabular">{{ complaint.created_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Last Updated</span>
+          <span class="meta-value tabular">{{ complaint.updated_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+{% endblock %}

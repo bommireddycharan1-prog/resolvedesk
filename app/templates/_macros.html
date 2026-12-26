@@ -1,0 +1,178 @@
+{# Reusable UI macros for ResolveDesk — SASI Institute #}
+
+{% macro brand_logo(sub="SASI Institute Portal") %}
+<span class="brand">
+  <span class="brand-mark" aria-hidden="true">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9 11l3 3L22 4"/>
+      <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+    </svg>
+  </span>
+  <span class="brand-meta">
+    <span>ResolveDesk</span>
+    {% if sub %}<span class="brand-sub">{{ sub }}</span>{% endif %}
+  </span>
+</span>
+{% endmacro %}
+
+{% macro status_badge(status) %}
+{% set slug = status|lower|replace(' ', '-') %}
+<span class="badge badge-{{ slug }}">
+  <span class="badge-dot" aria-hidden="true"></span>
+  {{ status }}
+</span>
+{% endmacro %}
+
+{% macro priority_tag(priority) %}
+{% set slug = priority|lower %}
+<span class="priority priority-{{ slug }}">
+  <span class="priority-bar" aria-hidden="true"></span>
+  {{ priority }}
+</span>
+{% endmacro %}
+
+{% macro password_toggle_btn(target_id) %}
+<button type="button" class="pw-toggle-btn" data-toggle-password="{{ target_id }}" aria-label="Show password" aria-pressed="false">
+  <svg class="icon-eye" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+  <svg class="icon-eye-off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" style="display:none;"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+</button>
+{% endmacro %}
+
+{% macro theme_toggle(extra_class="") %}
+<button type="button" class="theme-toggle {{ extra_class }}" data-theme-toggle aria-label="Switch to dark mode" title="Switch to dark mode" aria-pressed="false">
+  <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+  </svg>
+  <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="5"/>
+    <line x1="12" y1="1" x2="12" y2="3"/>
+    <line x1="12" y1="21" x2="12" y2="23"/>
+    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+    <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+    <line x1="1" y1="12" x2="3" y2="12"/>
+    <line x1="21" y1="12" x2="23" y2="12"/>
+    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+    <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+  </svg>
+</button>
+{% endmacro %}
+
+{% macro render_flashes() %}
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    <div class="flash-stack" role="status" aria-live="polite">
+      {% for category, message in messages %}
+        {% set kind = category if category in ['success', 'danger', 'warning', 'info'] else 'info' %}
+        <div class="alert alert-{{ kind }}">
+          <div class="alert-body">
+            {% if kind == 'success' %}
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            {% elif kind == 'danger' %}
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            {% else %}
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+            {% endif %}
+            <span>{{ message }}</span>
+          </div>
+          <button type="button" class="alert-close" data-dismiss-alert aria-label="Dismiss notification">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endwith %}
+{% endmacro %}
+
+{% macro sla_badge(complaint) %}
+{% if complaint.is_overdue %}
+<span class="badge badge-overdue" title="Exceeded SLA threshold">
+  <span class="badge-dot" aria-hidden="true"></span>
+  {{ complaint.sla_label }}
+</span>
+{% endif %}
+{% endmacro %}
+
+{% macro conversation_panel(complaint, current_user) %}
+<section class="panel" id="conversation">
+  <div class="panel-header">
+    <div>
+      <h2 class="panel-title">Conversation ({{ complaint.comments|length }})</h2>
+      <p class="panel-subtitle">Two-way replies between submitter and assigned staff{% if complaint.is_anonymous %} &middot; Submitter remains anonymous{% endif %}</p>
+    </div>
+  </div>
+  <div class="panel-body">
+    {% if complaint.comments %}
+    <div class="comment-thread">
+      {% for cm in complaint.comments %}
+        {% set is_student_msg = (cm.author_id == complaint.user_id) %}
+        {% set is_mine = (cm.author_id == current_user.user_id) %}
+        {% if complaint.is_anonymous and is_student_msg and not is_mine %}
+          {% set display_name = "Anonymous Student" %}
+          {% set avatar_text = "AN" %}
+        {% elif complaint.is_anonymous and is_student_msg and is_mine %}
+          {% set display_name = "You (Anonymous)" %}
+          {% set avatar_text = "YO" %}
+        {% else %}
+          {% set display_name = cm.author.full_name if cm.author else "User" %}
+          {% set avatar_text = cm.author.initials if cm.author else "U" %}
+        {% endif %}
+        <div class="comment-item {{ 'is-mine' if is_mine else '' }}">
+          <span class="avatar comment-avatar" aria-hidden="true">{{ avatar_text }}</span>
+          <div class="comment-bubble">
+            <div class="comment-meta">
+              <strong>{{ display_name }}</strong>
+              {% if not (complaint.is_anonymous and is_student_msg) and cm.author %}
+                <span class="badge {{ 'badge-role-admin' if cm.author.is_admin else ('badge-assigned' if cm.author.is_faculty else 'badge-role-user') }}" style="padding:1px 6px; font-size:0.65rem;">{{ cm.author.role_label }}</span>
+              {% endif %}
+              <span class="table-sub tabular">{{ cm.created_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+            </div>
+            <div class="comment-body">{{ cm.body }}</div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+    {% else %}
+      <p style="font-size:0.84375rem; color:var(--text-muted); margin-bottom:14px;">No replies yet. Use the box below to ask a question or share an update.</p>
+    {% endif %}
+
+    <form method="POST" action="{{ url_for('complaints.add_comment', complaint_id=complaint.complaint_id) }}" class="comment-form" data-loading>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <textarea name="body" rows="3" class="form-control" maxlength="2000" required
+                placeholder="{% if complaint.is_anonymous and current_user.user_id == complaint.user_id %}Write a reply (your identity stays hidden)...{% else %}Write a reply...{% endif %}"></textarea>
+      <div style="display:flex; justify-content:flex-end; margin-top:8px;">
+        <button type="submit" class="btn btn-primary btn-sm" data-loading-text="Posting...">Post Reply</button>
+      </div>
+    </form>
+  </div>
+</section>
+{% endmacro %}
+
+{% macro render_pagination(pagination, endpoint, filters) %}
+{% if pagination.pages > 1 %}
+<div class="pagination-bar">
+  <span>
+    Showing <strong>{{ pagination.items|length }}</strong> of <strong>{{ pagination.total }}</strong> records
+    (Page {{ pagination.page }} of {{ pagination.pages }})
+  </span>
+  <nav class="pagination" aria-label="Pagination">
+    <a class="page-link {{ 'is-disabled' if not pagination.has_prev else '' }}"
+       href="{{ url_for(endpoint, page=pagination.prev_num, **filters) if pagination.has_prev else '#' }}">Prev</a>
+    {% for p in pagination.iter_pages(left_edge=1, right_edge=1, left_current=1, right_current=2) %}
+      {% if p %}
+        <a class="page-link {{ 'is-active' if p == pagination.page else '' }}"
+           href="{{ url_for(endpoint, page=p, **filters) }}">{{ p }}</a>
+      {% else %}
+        <span class="page-link is-disabled">...</span>
+      {% endif %}
+    {% endfor %}
+    <a class="page-link {{ 'is-disabled' if not pagination.has_next else '' }}"
+       href="{{ url_for(endpoint, page=pagination.next_num, **filters) if pagination.has_next else '#' }}">Next</a>
+  </nav>
+</div>
+{% elif pagination.total > 0 %}
+<div class="pagination-bar">
+  <span>Showing all <strong>{{ pagination.total }}</strong> record{{ '' if pagination.total == 1 else 's' }}</span>
+</div>
+{% endif %}
+{% endmacro %}

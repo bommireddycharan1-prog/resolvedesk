@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% from "_macros.html" import render_flashes, status_badge %}
+
+{% block title %}ResolveDesk — SASI Institute Complaint Management Portal{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <div class="container">
+    {{ render_flashes() }}
+    <div class="hero-grid">
+      <div>
+        <div class="hero-label">SASI Institute &middot; Service Portal</div>
+        <h1>Campus complaint reporting with structured department tracking.</h1>
+        <p class="hero-lead">
+          ResolveDesk is the official college portal for students and staff to report infrastructure, electrical, water, internet, maintenance, and academic issues. Every complaint receives a unique reference number and an auditable status history.
+        </p>
+        <div class="hero-actions">
+          {% if current_user.is_authenticated %}
+            <a href="{{ url_for('complaints.submit') }}" class="btn btn-primary btn-lg">Submit a Complaint</a>
+            <a href="{{ url_for('public.dashboard_redirect') }}" class="btn btn-secondary btn-lg">Open Portal</a>
+          {% else %}
+            <a href="{{ url_for('auth.register') }}" class="btn btn-primary btn-lg">Sign up with @{{ allowed_email_domain }}</a>
+            <a href="{{ url_for('auth.login') }}" class="btn btn-secondary btn-lg">Login</a>
+          {% endif %}
+        </div>
+        <div class="hero-stats">
+          <div>
+            <div class="hero-stat-value">{{ total_categories }}</div>
+            <div class="hero-stat-label">Service Categories</div>
+          </div>
+          <div>
+            <div class="hero-stat-value">{{ total_departments }}</div>
+            <div class="hero-stat-label">Departments</div>
+          </div>
+          <div>
+            <div class="hero-stat-value">{{ resolved_count }}</div>
+            <div class="hero-stat-label">Resolved Tickets</div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="desk-panel" aria-label="Complaint lifecycle and portal status">
+        <div class="desk-panel-head">
+          <span>Complaint Resolution Lifecycle</span>
+          <span class="mono">Audit Tracked</span>
+        </div>
+        <ul class="desk-list">
+          <li>
+            <div>
+              <div class="desk-item-title">1. Submission Logged</div>
+              <div class="desk-item-desc">Reference ID assigned and stored in MySQL.</div>
+            </div>
+            {{ status_badge("Pending") }}
+          </li>
+          <li>
+            <div>
+              <div class="desk-item-title">2. Department Routing</div>
+              <div class="desk-item-desc">Assigned to responsible staff with routing notes.</div>
+            </div>
+            {{ status_badge("Assigned") }}
+          </li>
+          <li>
+            <div>
+              <div class="desk-item-title">3. Active Resolution</div>
+              <div class="desk-item-desc">Progress entries visible on user timeline.</div>
+            </div>
+            {{ status_badge("In Progress") }}
+          </li>
+          <li>
+            <div>
+              <div class="desk-item-title">4. Verified Outcome</div>
+              <div class="desk-item-desc">Resolution summary published; reopen supported.</div>
+            </div>
+            {{ status_badge("Resolved") }}
+          </li>
+        </ul>
+        <div class="desk-panel-foot">
+          <span>Student &amp; Staff Access</span>
+          <strong style="color:var(--text-heading); font-weight:600;">@{{ allowed_email_domain }} + OTP Verified</strong>
+        </div>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="workflow">
+  <div class="container">
+    <div class="section-head">
+      <div>
+        <div class="section-kicker">How It Works</div>
+        <h2>Four steps from report to verified closure</h2>
+        <p>Every transition is validated server-side and recorded in an immutable audit log.</p>
+      </div>
+    </div>
+
+    <div class="process-grid">
+      <div class="process-step">
+        <div class="process-num">STEP 01</div>
+        <h3>Verify College Email</h3>
+        <p>Register using your official <span class="mono">@{{ allowed_email_domain }}</span> email and confirm ownership with a one-time 6-digit code.</p>
+      </div>
+      <div class="process-step">
+        <div class="process-num">STEP 02</div>
+        <h3>Submit Complaint</h3>
+        <p>Select the category, priority level, location, and detailed issue description. Receive an immediate tracking ID.</p>
+      </div>
+      <div class="process-step">
+        <div class="process-num">STEP 03</div>
+        <h3>Department Action</h3>
+        <p>Administrators review incoming tickets, assign owning departments, and update statuses with timestamped notes.</p>
+      </div>
+      <div class="process-step">
+        <div class="process-num">STEP 04</div>
+        <h3>Resolution &amp; History</h3>
+        <p>Review published resolution details directly in your dashboard. Closed complaints remain archived for accountability.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section section-alt" id="categories">
+  <div class="container">
+    <div class="section-head">
+      <div>
+        <div class="section-kicker">Service Categories</div>
+        <h2>Routed directly to responsible campus departments</h2>
+        <p>Complaints submitted under each category are paired with the appropriate operational team.</p>
+      </div>
+    </div>
+
+    <div class="cat-matrix">
+      {% for cat in categories %}
+      <div class="cat-cell">
+        <strong>{{ cat.category_name }}</strong>
+        <span>{{ cat.description or 'Campus issue reporting and tracking.' }}</span>
+        {% if cat.default_department %}
+          <div class="cat-dept">{{ cat.default_department.department_name }}</div>
+        {% endif %}
+      </div>
+      {% else %}
+      <div class="cat-cell"><strong>Infrastructure</strong><span>Classrooms, seating, doors, and structures.</span><div class="cat-dept">Facilities &amp; Estate</div></div>
+      <div class="cat-cell"><strong>Electricity</strong><span>Lighting, sockets, outages, and panels.</span><div class="cat-dept">Electrical Maintenance</div></div>
+      <div class="cat-cell"><strong>Water</strong><span>Supply lines, purifiers, and drainage.</span><div class="cat-dept">Water &amp; Plumbing</div></div>
+      <div class="cat-cell"><strong>Internet</strong><span>Wi-Fi, LAN ports, and network access.</span><div class="cat-dept">IT &amp; Network Services</div></div>
+      <div class="cat-cell"><strong>Maintenance</strong><span>Carpentry, painting, and upkeep.</span><div class="cat-dept">Facilities &amp; Estate</div></div>
+      <div class="cat-cell"><strong>Administration</strong><span>Certificates, documents, and office desks.</span><div class="cat-dept">General Administration</div></div>
+      <div class="cat-cell"><strong>Academics</strong><span>Projectors, labs, and scheduling.</span><div class="cat-dept">Academic Affairs</div></div>
+      <div class="cat-cell"><strong>Other</strong><span>General concerns requiring review.</span><div class="cat-dept">General Administration</div></div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="section" id="access-policy">
+  <div class="container">
+    <div class="section-head">
+      <div>
+        <div class="section-kicker">Access &amp; Security Policy</div>
+        <h2>Restricted institutional access with practical sign-in</h2>
+      </div>
+    </div>
+
+    <div class="policy-grid">
+      <div class="policy-item">
+        <h3>Official @{{ allowed_email_domain }} Registration</h3>
+        <p>Self-registration is restricted exclusively to verified SASI college email addresses. External email domains are rejected on both client and server.</p>
+      </div>
+      <div class="policy-item">
+        <h3>Standard Password Login</h3>
+        <p>One-time email verification is required only during account registration and password recovery. Regular sign-in uses only your email and password.</p>
+      </div>
+      <div class="policy-item">
+        <h3>Private Role-Protected Records</h3>
+        <p>Users can view only their own complaints. Administrators operate from a dedicated portal with full assignment, reporting, and CSV export tools.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" style="padding-top:0;">
+  <div class="container">
+    <div class="access-band">
+      <div>
+        <h2>Need to report or follow up on a campus issue?</h2>
+        <p>Login with your email and password, or sign up for a new verified account.</p>
+      </div>
+      <div class="access-actions">
+        <a href="{{ url_for('auth.register') }}" class="btn btn-primary btn-lg">Sign up</a>
+        <a href="{{ url_for('auth.login') }}" class="btn btn-secondary btn-lg">Login</a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

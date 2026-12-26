@@ -1,0 +1,131 @@
+{% extends "portal_base.html" %}
+{% from "_macros.html" import status_badge, priority_tag, render_pagination %}
+
+{% block title %}Manage Complaints — ResolveDesk Admin{% endblock %}
+{% block topbar_title %}Manage Complaints{% endblock %}
+
+{% block topbar_actions %}
+<a href="{{ url_for('reports.export_csv', type='complaints', **filters) }}" class="btn btn-secondary btn-sm">Export Filtered CSV</a>
+{% endblock %}
+
+{% block portal_content %}
+<div class="page-header">
+  <div>
+    <h1>Manage Complaints</h1>
+    <p>Filter by department, academic level, branch / programme, year, status, or priority.</p>
+  </div>
+</div>
+
+<section class="panel">
+  <form method="GET" action="{{ url_for('admin.complaints') }}" class="filter-bar">
+    <div class="filter-search">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="search" name="q" value="{{ filters.q }}" class="form-control" placeholder="Search ID, title, student, roll no...">
+    </div>
+
+    <select name="department_id" class="form-control filter-select" aria-label="Filter by department">
+      <option value="">All departments</option>
+      {% for d in departments %}
+        <option value="{{ d.department_id }}" {{ 'selected' if filters.department_id == (d.department_id|string) else '' }}>{{ d.department_code or d.department_name }}</option>
+      {% endfor %}
+    </select>
+
+    <select name="academic_level" class="form-control filter-select" aria-label="Filter by academic level">
+      <option value="">All levels</option>
+      {% for lvl in academic_levels %}
+        <option value="{{ lvl }}" {{ 'selected' if filters.academic_level == lvl else '' }}>{{ lvl }}</option>
+      {% endfor %}
+    </select>
+
+    <select name="programme_id" class="form-control filter-select" aria-label="Filter by programme">
+      <option value="">All branches</option>
+      {% for p in programmes %}
+        <option value="{{ p.id }}" {{ 'selected' if filters.programme_id == (p.id|string) else '' }}>{{ p.programme_code }} ({{ p.academic_level }})</option>
+      {% endfor %}
+    </select>
+
+    <select name="year_of_study" class="form-control filter-select" aria-label="Filter by year">
+      <option value="">All years</option>
+      {% for yr in all_years %}
+        <option value="{{ yr }}" {{ 'selected' if filters.year_of_study == yr else '' }}>{{ yr }}</option>
+      {% endfor %}
+    </select>
+
+    <select name="status" class="form-control filter-select" aria-label="Filter by status">
+      <option value="">All statuses</option>
+      {% for s in statuses %}
+        <option value="{{ s }}" {{ 'selected' if filters.status == s else '' }}>{{ s }}</option>
+      {% endfor %}
+    </select>
+
+    <select name="priority" class="form-control filter-select" aria-label="Filter by priority">
+      <option value="">All priorities</option>
+      {% for p in priorities %}
+        <option value="{{ p }}" {{ 'selected' if filters.priority == p else '' }}>{{ p }}</option>
+      {% endfor %}
+    </select>
+
+    <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+    {% if filters.q or filters.status or filters.category_id or filters.priority or filters.department_id or filters.academic_level or filters.programme_id or filters.year_of_study %}
+      <a href="{{ url_for('admin.complaints') }}" class="btn btn-ghost btn-sm">Reset</a>
+    {% endif %}
+  </form>
+
+  {% if complaints %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Complaint</th>
+          <th>User</th>
+          <th>Assigned To</th>
+          <th>Priority</th>
+          <th>Status</th>
+          <th>Date</th>
+          <th class="text-right">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in complaints %}
+        <tr>
+          <td>
+            <a href="{{ url_for('admin.complaint_detail', complaint_id=c.complaint_id) }}" class="table-title-link" style="max-width:250px;">{{ c.title }}</a>
+            <span class="table-sub"><span class="mono">{{ c.reference_number }}</span> &middot; {{ c.category.category_name if c.category else '—' }}</span>
+          </td>
+          <td>
+            {% if c.is_anonymous %}
+              <span class="badge badge-anonymous">Anonymous</span>
+              <span class="table-sub">Identity hidden</span>
+            {% else %}
+              <a href="{{ url_for('admin.user_detail', user_id=c.user.user_id) }}" style="color:var(--text-heading); font-weight:500;">{{ c.user.full_name }}</a>
+              <span class="table-sub">{{ c.user.email }}</span>
+            {% endif %}
+          </td>
+          <td>
+            <span style="font-size:0.8125rem; color:var(--text-primary);">{{ c.assigned_admin.full_name if c.assigned_admin else 'Unassigned' }}</span>
+            <span class="table-sub">{{ c.department.department_name if c.department else '—' }}</span>
+          </td>
+          <td>{{ priority_tag(c.priority) }}</td>
+          <td>{{ status_badge(c.status) }}</td>
+          <td class="tabular" style="font-size:0.78125rem; white-space:nowrap;">{{ c.created_at.strftime('%d %b %Y') }}</td>
+          <td class="text-right">
+            <a href="{{ url_for('admin.complaint_detail', complaint_id=c.complaint_id) }}" class="btn btn-secondary btn-sm">Open</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ render_pagination(pagination, 'admin.complaints', filters) }}
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-icon">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    </div>
+    <h3>No matching complaints</h3>
+    <p>Try adjusting your search query or clearing active status and category filters.</p>
+    <a href="{{ url_for('admin.complaints') }}" class="btn btn-secondary btn-sm">Clear filters</a>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

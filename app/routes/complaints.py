@@ -1,0 +1,460 @@
+"""Complaint blueprint: submit with mandatory dept -> multi-faculty routing,
+list, filter, track details, safe delete, and live department faculty API.
+"""
+
+from flask import (
+    Blueprint,
+    abort,
+    current_app,
+    flash,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    url_for,
+)
+from flask_login import current_user
+from app.extensions import db
+from app.models import (
+    Category,
+    Complaint,
+    ComplaintComment,
+    ComplaintRecipient,
+    Department,
+    PRIORITIES,
+    STATUSES,
+    User,
+)
+from app.services.complaint_service import (
+    apply_complaint_filters,
+    create_complaint,
+    delete_complaint,
+    update_complaint_status,
+)
+from app.services.notification_service import notify_comment_added
+from app.services.rate_limiter import check_rate_limit
+from app.services.validation import user_required
+
+complaints_bp = Blueprint("complaints", __name__, url_prefix="/complaints")
+
+
+@complaints_bp.route("/api/departments/<int:department_id>/faculty")
+@user_required
+def department_faculty_api(department_id: int):
+    """Return ONLY active registered FACULTY belonging to the selected department.
+
+    No dummy data, no students, no inactive accounts, no private contact info.
+    """
+    dept = db.session.get(Department, department_id)
+    if dept is None or not dept.is_active:
+        return jsonify({"department_id": department_id, "faculty": []}), 404
+
+    faculty_rows = (
+        User.query.filter(
+            User.role == "FACULTY",
+            User.department_id == department_id,
+            User.is_active.is_(True),
+            User.is_faculty_approved.is_(True),
+            User.user_id != current_user.user_id,
+        )
+        .order_by(User.full_name.asc())
+        .all()
+    )
+    return jsonify(
+        {
+            "department_id": department_id,
+            "department_name": dept.department_name,
+            "faculty": [
+                {"user_id": f.user_id, "full_name": f.full_name}
+                for f in faculty_rows
+            ],
+        }
+    )
+
+
+@complaints_bp.route("/")
+@user_required
+def my_complaints():
+    search = request.args.get("q", "").strip()
+    status = request.args.get("status", "").strip()
+    category_id = request.args.get("category_id", "").strip()
+    priority = request.args.get("priority", "").strip()
+    sort = request.args.get("sort", "newest").strip()
+    page = request.args.get("page", 1, type=int)
+
+    query = Complaint.query.options(
+        db.joinedload(Complaint.category),
+        db.joinedload(Complaint.department),
+        db.joinedload(Complaint.assigned_admin),
+    ).filter(Complaint.user_id == current_user.user_id)
+
+    query = apply_complaint_filters(
+        query,
+        search=search,
+        status=status,
+        category_id=category_id,
+        priority=priority,
+        sort=sort,
+        include_user_search=False,
+    )
+
+    per_page = current_app.config.get("ITEMS_PER_PAGE", 10)
+    pagination = query.paginate(page=page, per_page=per_page, error_out=False)
+    categories = Category.query.filter_by(is_active=True).order_by(Category.category_name).all()
+
+    return render_template(
+        "user/my_complaints.html",
+        complaints=pagination.items,
+        pagination=pagination,
+        categories=categories,
+        statuses=STATUSES,
+        priorities=PRIORITIES,
+        filters={
+            "q": search,
+            "status": status,
+            "category_id": category_id,
+            "priority": priority,
+            "sort": sort,
+        },
+    )
+
+
+@complaints_bp.route("/new", methods=["GET", "POST"])
+@user_required
+def submit():
+    categories = Category.query.filter_by(is_active=True).order_by(Category.category_name).all()
+    departments = Department.query.filter_by(is_active=True).order_by(Department.department_name).all()
+    errors: dict[str, str] = {}
+    form_data = {
+        "title": "",
+        "category_id": "",
+        "priority": "Medium",
+        "department_id": str(current_user.department_id) if current_user.department_id else "",
+        "faculty_ids": [],
+        "location": "",
+        "description": "",
+        "is_anonymous": False,
+    }
+
+    if request.method == "POST":
+        allowed, retry_after = check_rate_limit(
+            f"complaint_new:{current_user.user_id}", limit=15, window_seconds=900
+        )
+        if not allowed:
+            flash(f"You are submitting complaints too quickly. Please wait {retry_after} seconds.", "danger")
+            return render_template(
+                "user/submit_complaint.html",
+                categories=categories,
+                departments=departments,
+                priorities=PRIORITIES,
+                initial_faculty=[],
+                form_data=form_data,
+                errors=errors,
+            ), 429
+
+        title = request.form.get("title", "").strip()
+        category_raw = request.form.get("category_id", "").strip()
+        priority = request.form.get("priority", "Medium").strip()
+        department_raw = request.form.get("department_id", "").strip()
+        faculty_raw_list = [v.strip() for v in request.form.getlist("faculty_ids") if v.strip()]
+        location = request.form.get("location", "").strip()
+        description = request.form.get("description", "").strip()
+        is_anonymous = request.form.get("is_anonymous") in ("1", "on", "true")
+
+        form_data = {
+            "title": title,
+            "category_id": category_raw,
+            "priority": priority,
+            "department_id": department_raw,
+            "faculty_ids": faculty_raw_list,
+            "location": location,
+            "description": description,
+            "is_anonymous": is_anonymous,
+        }
+
+        if not title:
+            errors["title"] = "Complaint title is required."
+        elif len(title) < 5 or len(title) > 160:
+            errors["title"] = "Title must be between 5 and 160 characters."
+
+        category_id = None
+        if not category_raw.isdigit():
+            errors["category_id"] = "Please select a valid category."
+        else:
+            category_id = int(category_raw)
+            cat = db.session.get(Category, category_id)
+            if cat is None or not cat.is_active:
+                errors["category_id"] = "Selected category is not available."
+
+        department_id = None
+        if not department_raw.isdigit():
+            errors["department_id"] = "Please select a department."
+        else:
+            department_id = int(department_raw)
+            dept = db.session.get(Department, department_id)
+            if dept is None or not dept.is_active:
+                errors["department_id"] = "Selected department is not available."
+                department_id = None
+
+        faculty_ids: list[int] = []
+        if not faculty_raw_list:
+            errors["faculty_ids"] = "Please select at least one registered faculty member from the selected department."
+        else:
+            for raw in faculty_raw_list:
+                if raw.isdigit():
+                    faculty_ids.append(int(raw))
+            if not faculty_ids:
+                errors["faculty_ids"] = "Please select valid registered faculty members."
+
+        if priority not in PRIORITIES:
+            errors["priority"] = "Please select a valid priority level."
+
+        if len(location) > 160:
+            errors["location"] = "Location must not exceed 160 characters."
+
+        if not description:
+            errors["description"] = "Please describe the issue in detail."
+        elif len(description) < 15:
+            errors["description"] = "Description must be at least 15 characters."
+        elif len(description) > 4000:
+            errors["description"] = "Description must not exceed 4,000 characters."
+
+        if not errors and category_id is not None and department_id is not None:
+            try:
+                complaint = create_complaint(
+                    user=current_user,
+                    title=title,
+                    description=description,
+                    category_id=category_id,
+                    priority=priority,
+                    department_id=department_id,
+                    faculty_ids=faculty_ids,
+                    location=location,
+                    is_anonymous=is_anonymous,
+                )
+                privacy_note = " Your identity is hidden from faculty and administrators." if is_anonymous else ""
+                flash(
+                    f"Complaint submitted successfully ({complaint.reference_number}). Waiting for a selected faculty member to accept.{privacy_note}",
+                    "success",
+                )
+                return redirect(url_for("complaints.detail", complaint_id=complaint.complaint_id))
+            except ValueError as exc:
+                errors["faculty_ids"] = str(exc)
+                flash(str(exc), "danger")
+        else:
+            flash("Please review the highlighted fields before submitting.", "danger")
+
+    # Preload faculty for currently selected department (for initial render or form redisplay)
+    initial_faculty = []
+    if form_data["department_id"].isdigit():
+        initial_faculty = (
+            User.query.filter(
+                User.role == "FACULTY",
+                User.department_id == int(form_data["department_id"]),
+                User.is_active.is_(True),
+                User.is_faculty_approved.is_(True),
+                User.user_id != current_user.user_id,
+            )
+            .order_by(User.full_name.asc())
+            .all()
+        )
+
+    return render_template(
+        "user/submit_complaint.html",
+        categories=categories,
+        departments=departments,
+        priorities=PRIORITIES,
+        initial_faculty=initial_faculty,
+        form_data=form_data,
+        errors=errors,
+    )
+
+
+@complaints_bp.route("/<int:complaint_id>")
+@user_required
+def detail(complaint_id: int):
+    complaint = (
+        Complaint.query.options(
+            db.joinedload(Complaint.category),
+            db.joinedload(Complaint.department),
+            db.joinedload(Complaint.assigned_admin),
+            db.joinedload(Complaint.user),
+            db.joinedload(Complaint.recipients).joinedload(ComplaintRecipient.faculty),
+        )
+        .filter_by(complaint_id=complaint_id)
+        .first_or_404()
+    )
+
+    is_owner = complaint.user_id == current_user.user_id
+    is_claimer = complaint.assigned_admin_id == current_user.user_id
+    pending_recipient = (
+        ComplaintRecipient.query.filter_by(
+            complaint_id=complaint_id,
+            faculty_id=current_user.user_id,
+            response_status="Pending",
+        ).first()
+        is not None
+    )
+
+    # Strict ownership/routing enforcement
+    if not current_user.is_admin and not is_owner and not is_claimer and not pending_recipient:
+        abort(403)
+
+    if current_user.is_admin and not is_owner:
+        return redirect(url_for("admin.complaint_detail", complaint_id=complaint.complaint_id))
+    if current_user.is_faculty and not is_owner:
+        return redirect(url_for("faculty.complaint_detail", complaint_id=complaint.complaint_id))
+
+    timeline_stages = ["Pending", "Assigned", "In Progress", "Resolved", "Closed"]
+    reached_statuses = {log.new_status for log in complaint.status_logs}
+    current_stage_index = (
+        timeline_stages.index(complaint.status)
+        if complaint.status in timeline_stages
+        else 1
+    )
+
+    return render_template(
+        "user/complaint_details.html",
+        complaint=complaint,
+        timeline_stages=timeline_stages,
+        reached_statuses=reached_statuses,
+        current_stage_index=current_stage_index,
+    )
+
+
+@complaints_bp.route("/<int:complaint_id>/delete", methods=["POST"])
+@user_required
+def withdraw(complaint_id: int):
+    """Allow students to withdraw their own complaint ONLY while it is still Pending."""
+    complaint = db.session.get(Complaint, complaint_id)
+    if complaint is None:
+        abort(404)
+    if complaint.user_id != current_user.user_id:
+        abort(403)
+    if complaint.status != "Pending":
+        flash(
+            "Only Pending complaints that have not yet been accepted can be withdrawn.",
+            "warning",
+        )
+        return redirect(url_for("complaints.detail", complaint_id=complaint_id))
+
+    ref = delete_complaint(complaint)
+    flash(f"Complaint {ref} has been withdrawn and removed.", "success")
+    return redirect(url_for("complaints.my_complaints"))
+
+
+def _can_participate_in_complaint(complaint: Complaint, user: User) -> bool:
+    if user.is_admin or complaint.user_id == user.user_id:
+        return True
+    if complaint.assigned_admin_id == user.user_id:
+        return True
+    return (
+        ComplaintRecipient.query.filter_by(
+            complaint_id=complaint.complaint_id,
+            faculty_id=user.user_id,
+            response_status="Pending",
+        ).first()
+        is not None
+    )
+
+
+@complaints_bp.route("/<int:complaint_id>/comments", methods=["POST"])
+@user_required
+def add_comment(complaint_id: int):
+    """Two-way threaded comment on a complaint (respects anonymous masking)."""
+    complaint = db.session.get(Complaint, complaint_id)
+    if complaint is None:
+        abort(404)
+    if not _can_participate_in_complaint(complaint, current_user):
+        abort(403)
+
+    body = request.form.get("body", "").strip()
+    if not body or len(body) < 2:
+        flash("Please enter a comment before posting.", "danger")
+    elif len(body) > 2000:
+        flash("Comment must not exceed 2,000 characters.", "danger")
+    else:
+        db.session.add(
+            ComplaintComment(
+                complaint_id=complaint.complaint_id,
+                author_id=current_user.user_id,
+                body=body,
+            )
+        )
+        db.session.commit()
+        notify_comment_added(complaint, current_user)
+        flash("Reply posted.", "success")
+
+    if current_user.is_admin and complaint.user_id != current_user.user_id:
+        return redirect(url_for("admin.complaint_detail", complaint_id=complaint_id) + "#conversation")
+    if current_user.is_faculty and complaint.user_id != current_user.user_id:
+        return redirect(url_for("faculty.complaint_detail", complaint_id=complaint_id) + "#conversation")
+    return redirect(url_for("complaints.detail", complaint_id=complaint_id) + "#conversation")
+
+
+@complaints_bp.route("/<int:complaint_id>/confirm-resolution", methods=["POST"])
+@user_required
+def confirm_resolution(complaint_id: int):
+    """Student confirms a Resolved complaint is fixed, rates 1–5, and closes it."""
+    from datetime import datetime, timezone
+    complaint = db.session.get(Complaint, complaint_id)
+    if complaint is None:
+        abort(404)
+    if complaint.user_id != current_user.user_id:
+        abort(403)
+    if complaint.status != "Resolved":
+        flash("Only Resolved complaints can be confirmed and closed.", "warning")
+        return redirect(url_for("complaints.detail", complaint_id=complaint_id))
+
+    rating_raw = request.form.get("rating", "").strip()
+    feedback = request.form.get("feedback", "").strip()[:500]
+    rating = int(rating_raw) if rating_raw.isdigit() and 1 <= int(rating_raw) <= 5 else None
+    if rating_raw and rating is None:
+        flash("Rating must be between 1 and 5.", "danger")
+        return redirect(url_for("complaints.detail", complaint_id=complaint_id))
+
+    if rating is not None:
+        complaint.student_rating = rating
+        complaint.rated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    if feedback:
+        complaint.student_feedback = feedback
+
+    note = "Student confirmed the issue is resolved and closed the complaint."
+    if rating:
+        note = f"Student confirmed resolution ({rating}/5 stars) and closed the complaint."
+    update_complaint_status(
+        complaint=complaint,
+        actor=current_user,
+        new_status="Closed",
+        note=note,
+    )
+    flash("Thank you! Your complaint has been marked Closed.", "success")
+    return redirect(url_for("complaints.detail", complaint_id=complaint_id))
+
+
+@complaints_bp.route("/<int:complaint_id>/reopen", methods=["POST"])
+@user_required
+def reopen_by_student(complaint_id: int):
+    """Student reopens a Resolved complaint if the issue is still not fixed."""
+    complaint = db.session.get(Complaint, complaint_id)
+    if complaint is None:
+        abort(404)
+    if complaint.user_id != current_user.user_id:
+        abort(403)
+    if complaint.status != "Resolved":
+        flash("Only Resolved complaints can be reopened by the submitter.", "warning")
+        return redirect(url_for("complaints.detail", complaint_id=complaint_id))
+
+    reason = request.form.get("reopen_reason", "").strip()
+    if len(reason) < 5:
+        flash("Please provide a brief reason (at least 5 characters) for reopening.", "danger")
+        return redirect(url_for("complaints.detail", complaint_id=complaint_id))
+
+    update_complaint_status(
+        complaint=complaint,
+        actor=current_user,
+        new_status="Reopened",
+        note=f"Reopened by submitter: {reason[:450]}",
+    )
+    flash("Complaint reopened. The assigned faculty/admin has been notified.", "info")
+    return redirect(url_for("complaints.detail", complaint_id=complaint_id))

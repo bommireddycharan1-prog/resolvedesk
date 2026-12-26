@@ -1,0 +1,196 @@
+{% extends "base.html" %}
+{% from "_macros.html" import brand_logo, render_flashes, theme_toggle %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+{% endblock %}
+
+{% block body %}
+{% set is_admin_portal = request.blueprint in ['admin', 'reports'] %}
+{% set is_faculty_portal = request.blueprint == 'faculty' %}
+<div class="app-shell">
+  <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+  <aside class="sidebar {{ 'sidebar-admin' if is_admin_portal else '' }}" id="portalSidebar" aria-label="Portal navigation">
+    <div class="sidebar-header">
+      <a href="{{ url_for('admin.dashboard' if is_admin_portal else ('faculty.dashboard' if is_faculty_portal else 'user.dashboard')) }}">
+        {{ brand_logo(sub='Admin Workspace' if is_admin_portal else ('Faculty Portal' if is_faculty_portal else 'Student Portal')) }}
+      </a>
+      <button type="button" class="sidebar-close" id="sidebarCloseBtn" aria-label="Close sidebar">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+
+    <nav class="sidebar-nav">
+      {% if is_admin_portal %}
+        <div class="sidebar-section-label">Operations</div>
+        <a href="{{ url_for('admin.dashboard') }}" class="sidebar-link {{ 'is-active' if request.endpoint == 'admin.dashboard' else '' }}">
+          <span class="sidebar-link-main">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+            Dashboard
+          </span>
+        </a>
+        <a href="{{ url_for('admin.complaints') }}" class="sidebar-link {{ 'is-active' if request.endpoint in ['admin.complaints', 'admin.complaint_detail'] else '' }}">
+          <span class="sidebar-link-main">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+            Complaints
+          </span>
+          {% if admin_pending_count > 0 %}
+            <span class="sidebar-count" title="Pending complaints">{{ admin_pending_count }}</span>
+          {% endif %}
+        </a>
+        <a href="{{ url_for('admin.departments') }}" class="sidebar-link {{ 'is-active' if request.endpoint == 'admin.departments' else '' }}">
+          <span class="sidebar-link-main">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 9h1"/><path d="M14 9h1"/><path d="M9 13h1"/><path d="M14 13h1"/></svg>
+            Departments
+          </span>
+        </a>
+        <a href="{{ url_for('admin.programmes') }}" class="sidebar-link {{ 'is-active' if request.endpoint == 'admin.programmes' else '' }}">
+          <span class="sidebar-link-main">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+            Programmes
+          </span>
+        </a>
+        <a href="{{ url_for('admin.users') }}" class="sidebar-link {{ 'is-active' if request.endpoint in ['admin.users', 'admin.user_detail'] else '' }}">
+          <span class="sidebar-link-main">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            Users
+          </span>
+          {% if pending_faculty_approvals_count > 0 %}
+            <span class="sidebar-count" title="Pending faculty approvals">{{ pending_faculty_approvals_count }}</span>
+          {% endif %}
+        </a>
+        <a href="{{ url_for('reports.index') }}" class="sidebar-link {{ 'is-active' if request.blueprint == 'reports' else '' }}">
+          <span class="sidebar-link-main">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            Reports
+          </span>
+        </a>
+
+        <div class="sidebar-section-label">System</div>
+        <a href="{{ url_for('public.index') }}" class="sidebar-link">
+          <span class="sidebar-link-main">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            Public Portal
+          </span>
+        </a>
+      {% elif is_faculty_portal or current_user.is_faculty %}
+        <div class="sidebar-section-label">Faculty Desk</div>
+        <a href="{{ url_for('faculty.dashboard') }}" class="sidebar-link {{ 'is-active' if request.endpoint in ['faculty.dashboard', 'faculty.complaint_detail'] else '' }}">
+          <span class="sidebar-link-main">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+            Faculty Dashboard
+          </span>
+          {% if faculty_pending_count > 0 %}
+            <span class="sidebar-count" title="Pending requests">{{ faculty_pending_count }}</span>
+          {% endif %}
+        </a>
+
+        <div class="sidebar-section-label">Help</div>
+        <a href="{{ url_for('support.index') }}" class="sidebar-link {{ 'is-active' if request.blueprint == 'support' else '' }}">
+          <span class="sidebar-link-main">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            Support
+          </span>
+        </a>
+        <a href="{{ url_for('public.index') }}" class="sidebar-link">
+          <span class="sidebar-link-main">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            Public Portal
+          </span>
+        </a>
+      {% else %}
+        <div class="sidebar-section-label">Workspace</div>
+        <a href="{{ url_for('user.dashboard') }}" class="sidebar-link {{ 'is-active' if request.endpoint == 'user.dashboard' else '' }}">
+          <span class="sidebar-link-main">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+            Dashboard
+          </span>
+        </a>
+        <a href="{{ url_for('complaints.submit') }}" class="sidebar-link {{ 'is-active' if request.endpoint == 'complaints.submit' else '' }}">
+          <span class="sidebar-link-main">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+            Submit Complaint
+          </span>
+        </a>
+        <a href="{{ url_for('complaints.my_complaints') }}" class="sidebar-link {{ 'is-active' if request.endpoint in ['complaints.my_complaints', 'complaints.detail'] else '' }}">
+          <span class="sidebar-link-main">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg>
+            My Complaints
+          </span>
+        </a>
+
+        <div class="sidebar-section-label">Help</div>
+        <a href="{{ url_for('support.index') }}" class="sidebar-link {{ 'is-active' if request.blueprint == 'support' else '' }}">
+          <span class="sidebar-link-main">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            Support
+          </span>
+        </a>
+        {% if current_user.is_admin %}
+        <a href="{{ url_for('admin.dashboard') }}" class="sidebar-link">
+          <span class="sidebar-link-main">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            Admin Workspace
+          </span>
+        </a>
+        {% endif %}
+      {% endif %}
+    </nav>
+
+    <div class="sidebar-footer">
+      <a href="{{ url_for('user.profile') }}" class="user-chip user-chip-link {{ 'is-active' if request.endpoint == 'user.profile' else '' }}" title="Open Profile &amp; Password">
+        <span class="avatar" aria-hidden="true">{{ current_user.initials }}</span>
+        <div class="user-chip-meta">
+          <div class="user-chip-name">{{ current_user.full_name }}</div>
+          <div class="user-chip-role">{{ current_user.role_label }}{% if current_user.department %} &middot; {{ current_user.department.department_code or (current_user.department.department_name.split('(')[-1].rstrip(')') if '(' in current_user.department.department_name else current_user.department.department_name) }}{% endif %}</div>
+        </div>
+        <svg class="user-chip-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+      </a>
+      <form method="POST" action="{{ url_for('auth.logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="sidebar-logout">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          Sign out
+        </button>
+      </form>
+    </div>
+  </aside>
+
+  <div class="app-main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button type="button" class="menu-btn" id="sidebarOpenBtn" aria-label="Open menu">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <div class="topbar-title">{% block topbar_title %}Dashboard{% endblock %}</div>
+      </div>
+      <div class="topbar-right">
+        <a href="{{ url_for('notifications.index') }}" class="theme-toggle notif-bell" title="Notifications" aria-label="Notifications">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+          </svg>
+          {% if unread_notifications_count > 0 %}
+            <span class="notif-badge">{{ unread_notifications_count if unread_notifications_count < 10 else '9+' }}</span>
+          {% endif %}
+        </a>
+        {{ theme_toggle() }}
+        {% block topbar_actions %}
+          {% if request.blueprint not in ['admin', 'reports', 'faculty'] and not current_user.is_faculty and not current_user.is_admin %}
+            <a href="{{ url_for('complaints.submit') }}" class="btn btn-primary btn-sm topbar-action-btn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              New Complaint
+            </a>
+          {% endif %}
+        {% endblock %}
+      </div>
+    </header>
+
+    <main class="app-content">
+      {{ render_flashes() }}
+      {% block portal_content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Server Error — ResolveDesk{% endblock %}
+{% block content %}
+<div class="error-page">
+  <div class="error-box">
+    <div class="error-code">ERROR 500</div>
+    <h1>{% if db_error %}Database temporarily unavailable{% else %}Something went wrong{% endif %}</h1>
+    <p>
+      {% if db_error %}
+        We could not complete your request because the database service is unreachable. Please verify the MySQL connection and try again.
+      {% else %}
+        An unexpected error occurred while processing your request. Technical details have been logged for review.
+      {% endif %}
+    </p>
+    <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+      <a href="{{ url_for('public.index') }}" class="btn btn-primary">Return Home</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

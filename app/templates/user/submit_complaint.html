@@ -1,0 +1,258 @@
+{% extends "portal_base.html" %}
+
+{% block title %}Submit Complaint — ResolveDesk{% endblock %}
+{% block topbar_title %}Submit Complaint{% endblock %}
+{% block topbar_actions %}{% endblock %}
+
+{% block portal_content %}
+<div class="breadcrumb">
+  <a href="{{ url_for('user.dashboard') }}">Dashboard</a>
+  <span>/</span>
+  <span>Submit Complaint</span>
+</div>
+
+<div class="page-header">
+  <div>
+    <h1>Submit a new complaint</h1>
+    <p>Select the department and one or more registered faculty members to receive your complaint.</p>
+  </div>
+</div>
+
+<div class="detail-grid">
+  <section class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title">Complaint Information</h2>
+    </div>
+    <div class="panel-body">
+      <form method="POST" action="{{ url_for('complaints.submit') }}" id="submitComplaintForm" style="display:flex; flex-direction:column; gap:18px;" data-loading>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div class="form-group">
+          <label for="title" class="form-label">Complaint title <span class="req">*</span></label>
+          <input type="text" id="title" name="title"
+                 class="form-control {{ 'is-invalid' if errors.get('title') else '' }}"
+                 value="{{ form_data.title }}"
+                 placeholder="Short summary, e.g., Projector issue in seminar hall"
+                 minlength="5" maxlength="160" required>
+          {% if errors.get('title') %}
+            <span class="form-error">{{ errors.title }}</span>
+          {% else %}
+            <span class="form-hint">5–160 characters summarizing the issue.</span>
+          {% endif %}
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="category_id" class="form-label">Category <span class="req">*</span></label>
+            <select id="category_id" name="category_id"
+                    class="form-control {{ 'is-invalid' if errors.get('category_id') else '' }}" required>
+              <option value="">Select a category</option>
+              {% for cat in categories %}
+                <option value="{{ cat.category_id }}" {{ 'selected' if form_data.category_id == (cat.category_id|string) else '' }}>
+                  {{ cat.category_name }}
+                </option>
+              {% endfor %}
+            </select>
+            {% if errors.get('category_id') %}<span class="form-error">{{ errors.category_id }}</span>{% endif %}
+          </div>
+
+          <div class="form-group">
+            <label for="priority" class="form-label">Priority <span class="req">*</span></label>
+            <select id="priority" name="priority"
+                    class="form-control {{ 'is-invalid' if errors.get('priority') else '' }}" required>
+              {% for p in priorities %}
+                <option value="{{ p }}" {{ 'selected' if form_data.priority == p else '' }}>{{ p }}</option>
+              {% endfor %}
+            </select>
+            {% if errors.get('priority') %}<span class="form-error">{{ errors.priority }}</span>{% endif %}
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="department_id" class="form-label">Department <span class="req">*</span></label>
+          <select id="department_id" name="department_id"
+                  class="form-control {{ 'is-invalid' if errors.get('department_id') else '' }}" required>
+            <option value="">Select department</option>
+            {% for d in departments %}
+              <option value="{{ d.department_id }}" {{ 'selected' if form_data.department_id == (d.department_id|string) else '' }}>
+                {{ d.department_name }}
+              </option>
+            {% endfor %}
+          </select>
+          {% if errors.get('department_id') %}<span class="form-error">{{ errors.department_id }}</span>{% endif %}
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Select Faculty (at least one required) <span class="req">*</span></label>
+          <div class="faculty-picker" id="facultyPicker" role="group" aria-label="Registered faculty in selected department">
+            {% if not form_data.department_id %}
+              <div class="faculty-picker-empty">Select a department above to view registered faculty members.</div>
+            {% elif initial_faculty %}
+              {% for fac in initial_faculty %}
+              <label class="faculty-option">
+                <input type="checkbox" name="faculty_ids" value="{{ fac.user_id }}"
+                       {{ 'checked' if (fac.user_id|string) in form_data.faculty_ids else '' }}>
+                <span>{{ fac.full_name }}</span>
+                <span class="faculty-option-meta">Faculty</span>
+              </label>
+              {% endfor %}
+            {% else %}
+              <div class="faculty-picker-empty">No faculty registered in this department yet.</div>
+            {% endif %}
+          </div>
+          {% if errors.get('faculty_ids') %}
+            <span class="form-error">{{ errors.faculty_ids }}</span>
+          {% else %}
+            <span class="form-hint">Only real faculty members registered in the selected department appear here. You can select one or multiple faculty; the first to accept will handle your complaint.</span>
+          {% endif %}
+        </div>
+
+        <div class="form-group">
+          <label for="location" class="form-label">Room / Location</label>
+          <input type="text" id="location" name="location"
+                 class="form-control {{ 'is-invalid' if errors.get('location') else '' }}"
+                 value="{{ form_data.location }}"
+                 placeholder="e.g., Block A — Room 204 or Lab 3"
+                 maxlength="160">
+          {% if errors.get('location') %}<span class="form-error">{{ errors.location }}</span>{% endif %}
+        </div>
+
+        <div class="form-group">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <label for="description" class="form-label">Detailed description <span class="req">*</span></label>
+            <span class="form-hint tabular" id="descCounter">0 / 4000</span>
+          </div>
+          <textarea id="description" name="description" rows="6"
+                    class="form-control {{ 'is-invalid' if errors.get('description') else '' }}"
+                    placeholder="Describe what happened, when it started, and any impact..."
+                    minlength="15" maxlength="4000" data-char-count="descCounter" required>{{ form_data.description }}</textarea>
+          {% if errors.get('description') %}
+            <span class="form-error">{{ errors.description }}</span>
+          {% else %}
+            <span class="form-hint">Minimum 15 characters. Include room numbers, timings, or equipment IDs if applicable.</span>
+          {% endif %}
+        </div>
+
+        <label class="anonymous-toggle-card" for="is_anonymous">
+          <input type="checkbox" id="is_anonymous" name="is_anonymous" value="1"
+                 {{ 'checked' if form_data.is_anonymous else '' }}>
+          <div class="anonymous-toggle-copy">
+            <span class="anonymous-toggle-title">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+              Submit anonymously (hide who sent this complaint)
+            </span>
+            <span class="anonymous-toggle-desc">
+              If checked, your name, roll number, email, department, branch, year, and section will be hidden from both faculty and administrators. You can still track progress privately in My Complaints.
+            </span>
+          </div>
+        </label>
+
+        <div style="display:flex; gap:10px; padding-top:6px;">
+          <button type="submit" class="btn btn-primary" id="submitComplaintBtn" data-loading-text="Submitting...">Submit Complaint</button>
+          <a href="{{ url_for('user.dashboard') }}" class="btn btn-secondary">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title">How routing works</h2>
+    </div>
+    <div class="panel-body">
+      <div class="meta-list">
+        <div class="meta-item">
+          <span class="meta-label">1. Targeted Delivery</span>
+          <span class="meta-value" style="font-weight:400; color:var(--text-secondary);">Only the faculty member(s) you select will receive this complaint.</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">2. Pending Until Accepted</span>
+          <span class="meta-value" style="font-weight:400; color:var(--text-secondary);">Status stays <strong>Pending</strong> until a selected faculty member clicks <strong>Accept</strong>.</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">3. First Faculty to Accept</span>
+          <span class="meta-value" style="font-weight:400; color:var(--text-secondary);">When multiple faculty are selected, the first to accept takes ownership (<strong>In Progress</strong>) and it automatically clears from the other faculty queues.</span>
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+  (function () {
+    const deptSelect = document.getElementById("department_id");
+    const picker = document.getElementById("facultyPicker");
+    const submitBtn = document.getElementById("submitComplaintBtn");
+    const form = document.getElementById("submitComplaintForm");
+    if (!deptSelect || !picker) return;
+
+    function syncButton() {
+      const checked = picker.querySelectorAll('input[name="faculty_ids"]:checked').length;
+      if (submitBtn) submitBtn.disabled = checked === 0;
+    }
+
+    picker.addEventListener("change", syncButton);
+
+    deptSelect.addEventListener("change", async function () {
+      const deptId = deptSelect.value;
+      if (!deptId) {
+        picker.innerHTML = '<div class="faculty-picker-empty">Select a department above to view registered faculty members.</div>';
+        syncButton();
+        return;
+      }
+
+      picker.innerHTML = '<div class="faculty-picker-empty">Loading registered faculty...</div>';
+      syncButton();
+
+      try {
+        const res = await fetch(`/complaints/api/departments/${encodeURIComponent(deptId)}/faculty`, {
+          headers: { "Accept": "application/json" }
+        });
+        const data = await res.json();
+        const list = data.faculty || [];
+
+        if (!list.length) {
+          picker.innerHTML = '<div class="faculty-picker-empty">No faculty registered in this department yet.</div>';
+          syncButton();
+          return;
+        }
+
+        picker.innerHTML = "";
+        list.forEach(function (fac) {
+          const label = document.createElement("label");
+          label.className = "faculty-option";
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.name = "faculty_ids";
+          cb.value = String(fac.user_id);
+          const nameSpan = document.createElement("span");
+          nameSpan.textContent = fac.full_name;
+          const metaSpan = document.createElement("span");
+          metaSpan.className = "faculty-option-meta";
+          metaSpan.textContent = "Faculty";
+          label.appendChild(cb);
+          label.appendChild(nameSpan);
+          label.appendChild(metaSpan);
+          picker.appendChild(label);
+        });
+        syncButton();
+      } catch (err) {
+        picker.innerHTML = '<div class="faculty-picker-empty">Unable to load faculty right now. Please try again.</div>';
+        syncButton();
+      }
+    });
+
+    if (form) {
+      form.addEventListener("submit", function (e) {
+        const checked = picker.querySelectorAll('input[name="faculty_ids"]:checked').length;
+        if (checked === 0) {
+          e.preventDefault();
+          alert("Please select at least one registered faculty member from the chosen department.");
+        }
+      });
+    }
+
+    syncButton();
+  })();
+</script>
+{% endblock %}

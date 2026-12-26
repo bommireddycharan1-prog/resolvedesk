@@ -1,0 +1,308 @@
+{% extends "portal_base.html" %}
+{% from "_macros.html" import status_badge, priority_tag, sla_badge, conversation_panel %}
+
+{% block title %}{{ complaint.reference_number }} — Manage Complaint{% endblock %}
+{% block topbar_title %}Manage Complaint{% endblock %}
+
+{% block portal_content %}
+<div class="breadcrumb">
+  <a href="{{ url_for('admin.dashboard') }}">Admin Dashboard</a>
+  <span>/</span>
+  <a href="{{ url_for('admin.complaints') }}">Complaints</a>
+  <span>/</span>
+  <span class="mono">{{ complaint.reference_number }}</span>
+</div>
+
+<div class="page-header">
+  <div>
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px;">
+      <span class="mono" style="font-size:0.875rem; font-weight:600; color:var(--brand-text);">{{ complaint.reference_number }}</span>
+      <button type="button" class="copy-ref" data-copy="{{ complaint.reference_number }}">Copy ID</button>
+      {{ status_badge(complaint.status) }}
+      {{ priority_tag(complaint.priority) }}
+      {{ sla_badge(complaint) }}
+      {% if complaint.is_anonymous %}
+        <span class="badge badge-anonymous">Anonymous</span>
+      {% endif %}
+    </div>
+    <h1>{{ complaint.title }}</h1>
+  </div>
+
+  <form method="POST" action="{{ url_for('admin.remove_complaint', complaint_id=complaint.complaint_id) }}"
+        data-confirm-title="Delete complaint permanently?"
+        data-confirm="This removes {{ complaint.reference_number }} along with its assignment and status history. Prefer closing duplicate/invalid complaints whenever possible."
+        data-confirm-button="Delete Permanently"
+        data-confirm-style="danger">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-danger-outline btn-sm">Delete Record</button>
+  </form>
+</div>
+
+<div class="detail-grid">
+  <div>
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Complaint Description</h2>
+        <span class="table-sub tabular">Submitted {{ complaint.created_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+      </div>
+      <div class="panel-body">
+        <div class="detail-description">{{ complaint.description }}</div>
+        {% if complaint.location %}
+        <div style="margin-top:16px; padding-top:14px; border-top:1px solid var(--border-subtle); font-size:0.84375rem;">
+          <strong style="color:var(--text-primary);">Location / Department:</strong>
+          <span style="color:var(--text-secondary);">{{ complaint.location }}</span>
+        </div>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Resolution Notes</h2>
+          <p class="panel-subtitle">Visible to the submitter once recorded</p>
+        </div>
+      </div>
+      <div class="panel-body">
+        <form method="POST" action="{{ url_for('admin.save_resolution', complaint_id=complaint.complaint_id) }}" style="display:flex; flex-direction:column; gap:12px;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <textarea name="resolution_notes" rows="4" class="form-control"
+                    placeholder="Document root cause, actions taken, and verification details..." required>{{ complaint.resolution_notes or '' }}</textarea>
+          <div>
+            <button type="submit" class="btn btn-secondary btn-sm">Save Resolution Notes</button>
+          </div>
+        </form>
+        {% if complaint.student_rating %}
+        <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border-subtle); font-size:0.84375rem;">
+          <strong style="color:var(--text-heading);">Submitter Rating: {{ complaint.student_rating }} / 5 ★</strong>
+          {% if complaint.student_feedback %}<div style="color:var(--text-muted); margin-top:3px;">{{ complaint.student_feedback }}</div>{% endif %}
+        </div>
+        {% endif %}
+      </div>
+    </section>
+
+    {{ conversation_panel(complaint, current_user) }}
+
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Status History</h2>
+          <p class="panel-subtitle">Immutable audit trail ({{ complaint.status_logs|length }} entries)</p>
+        </div>
+      </div>
+      <div class="panel-body">
+        <ul class="timeline">
+          {% for log in complaint.status_logs|reverse %}
+          <li class="timeline-item">
+            <span class="timeline-dot" aria-hidden="true"></span>
+            <div class="timeline-head">
+              {{ status_badge(log.new_status) }}
+              {% if log.previous_status %}<span class="timeline-time">from {{ log.previous_status }}</span>{% endif %}
+              <span class="timeline-time tabular">· {{ log.changed_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+            </div>
+            {% if log.note %}<div class="timeline-note">{{ log.note }}</div>{% endif %}
+            <div class="timeline-actor">
+              By {% if complaint.is_anonymous and log.changed_by == complaint.user_id %}Anonymous Student{% else %}{{ log.actor.full_name if log.actor else 'System' }} ({{ log.actor.role if log.actor else 'SYSTEM' }}){% endif %}
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </section>
+
+    {% if complaint.assignments %}
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Assignment History</h2>
+          <p class="panel-subtitle">Previous and current ownership logs</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Assigned To</th>
+              <th>Department</th>
+              <th>Assigned By</th>
+              <th>Note</th>
+              <th>Date</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for a in complaint.assignments %}
+            <tr>
+              <td>{{ a.assignee.full_name if a.assignee else 'Department Queue' }}</td>
+              <td>{{ a.department.department_name if a.department else '—' }}</td>
+              <td>{{ a.assigner.full_name if a.assigner else '—' }}</td>
+              <td style="font-size:0.8125rem;">{{ a.assignment_note or '—' }}</td>
+              <td class="tabular" style="font-size:0.8125rem; white-space:nowrap;">{{ a.assigned_at.strftime('%d %b %Y, %I:%M %p') }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    {% endif %}
+  </div>
+
+  <div>
+    {# Update Status Card #}
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Update Status</h2>
+      </div>
+      <div class="panel-body">
+        {% if next_statuses %}
+        <form method="POST" action="{{ url_for('admin.change_status', complaint_id=complaint.complaint_id) }}" style="display:flex; flex-direction:column; gap:14px;" data-loading>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+          <div class="form-group">
+            <label for="newStatusSelect" class="form-label">New status <span class="req">*</span></label>
+            <select id="newStatusSelect" name="new_status" class="form-control" required>
+              {% for s in next_statuses %}
+                <option value="{{ s }}">{{ s }}</option>
+              {% endfor %}
+            </select>
+            <span class="form-hint">Allowed transitions from <strong>{{ complaint.status }}</strong>.</span>
+          </div>
+
+          <div class="form-group">
+            <label for="status_note" class="form-label">Status note (optional)</label>
+            <textarea id="status_note" name="status_note" rows="3" class="form-control"
+                      placeholder="Explain this status update for the audit log..."></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="statusResolutionNotes" class="form-label">
+              Resolution notes <span class="req" id="resolutionRequiredHint" style="display:none;">*</span>
+            </label>
+            <textarea id="statusResolutionNotes" name="resolution_notes" rows="3" class="form-control"
+                      data-has-existing="{{ 'true' if complaint.resolution_notes else 'false' }}"
+                      placeholder="Required when marking as Resolved...">{{ complaint.resolution_notes or '' }}</textarea>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-block" data-loading-text="Updating...">Update Status</button>
+        </form>
+        {% else %}
+        <p style="font-size:0.875rem; color:var(--text-muted);">No further status transitions available from {{ complaint.status }}.</p>
+        {% endif %}
+      </div>
+    </section>
+
+    {# Assign Complaint Card #}
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Assign Complaint</h2>
+      </div>
+      <div class="panel-body">
+        <form method="POST" action="{{ url_for('admin.assign', complaint_id=complaint.complaint_id) }}" style="display:flex; flex-direction:column; gap:14px;" data-loading>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+          <div class="form-group">
+            <label for="department_id" class="form-label">Department</label>
+            <select id="department_id" name="department_id" class="form-control">
+              <option value="">Select department</option>
+              {% for d in departments %}
+                <option value="{{ d.department_id }}" {{ 'selected' if complaint.department_id == d.department_id else '' }}>{{ d.department_name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="assigned_admin_id" class="form-label">Assigned Administrator</label>
+            <select id="assigned_admin_id" name="assigned_admin_id" class="form-control">
+              <option value="">Select staff member</option>
+              {% for a in admins %}
+                <option value="{{ a.user_id }}" {{ 'selected' if complaint.assigned_admin_id == a.user_id else '' }}>{{ a.full_name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="assignment_note" class="form-label">Assignment note</label>
+            <textarea id="assignment_note" name="assignment_note" rows="2" class="form-control"
+                      placeholder="Optional routing instructions..."></textarea>
+          </div>
+
+          <button type="submit" class="btn btn-secondary btn-block" data-loading-text="Saving...">Save Assignment</button>
+        </form>
+      </div>
+    </section>
+
+    {# Submitter Details Card #}
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Submitter Details</h2>
+      </div>
+      <div class="panel-body">
+        {% if complaint.is_anonymous %}
+        <div class="meta-list">
+          <div class="meta-item">
+            <span class="meta-label">Submitter</span>
+            <span class="meta-value"><span class="badge badge-anonymous">Anonymous Student</span></span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Privacy Notice</span>
+            <span class="meta-value" style="font-weight:400; color:var(--text-muted); font-size:0.8125rem; line-height:1.5;">
+              This complaint was submitted anonymously. Name, roll number, email, phone, department, programme, year, and section are hidden from everyone.
+            </span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Category</span>
+            <span class="meta-value">{{ complaint.category.category_name if complaint.category else '—' }}</span>
+          </div>
+          {% if complaint.resolved_at %}
+          <div class="meta-item">
+            <span class="meta-label">Resolution Time</span>
+            <span class="meta-value tabular">{{ complaint.resolution_hours }} hrs</span>
+          </div>
+          {% endif %}
+        </div>
+        {% else %}
+        <div class="meta-list">
+          <div class="meta-item">
+            <span class="meta-label">Name</span>
+            <span class="meta-value"><a href="{{ url_for('admin.user_detail', user_id=complaint.user.user_id) }}">{{ complaint.user.full_name }}</a></span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Email</span>
+            <span class="meta-value">{{ complaint.user.email }}</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Phone</span>
+            <span class="meta-value tabular">{{ complaint.user.phone or 'Not provided' }}</span>
+          </div>
+          {% if complaint.user.roll_number %}
+          <div class="meta-item">
+            <span class="meta-label">Roll Number</span>
+            <span class="meta-value mono">{{ complaint.user.roll_number }}</span>
+          </div>
+          {% endif %}
+          {% if complaint.user.programme %}
+          <div class="meta-item">
+            <span class="meta-label">Programme / Branch</span>
+            <span class="meta-value">{{ complaint.user.programme.programme_name }} ({{ complaint.user.programme.programme_code }})</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Level / Year / Section</span>
+            <span class="meta-value">{{ complaint.user.programme.academic_level }}{% if complaint.user.year_of_study %} &middot; {{ complaint.user.year_of_study }}{% endif %}{% if complaint.user.section %} &middot; Sec {{ complaint.user.section }}{% endif %}</span>
+          </div>
+          {% endif %}
+          <div class="meta-item">
+            <span class="meta-label">Category</span>
+            <span class="meta-value">{{ complaint.category.category_name if complaint.category else '—' }}</span>
+          </div>
+          {% if complaint.resolved_at %}
+          <div class="meta-item">
+            <span class="meta-label">Resolution Time</span>
+            <span class="meta-value tabular">{{ complaint.resolution_hours }} hrs</span>
+          </div>
+          {% endif %}
+        </div>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

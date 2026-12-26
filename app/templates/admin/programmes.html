@@ -1,0 +1,145 @@
+{% extends "portal_base.html" %}
+
+{% block title %}Academic Directory &amp; Programmes — ResolveDesk Admin{% endblock %}
+{% block topbar_title %}Academic Programmes{% endblock %}
+
+{% block portal_content %}
+<div class="page-header">
+  <div>
+    <h1>Academic Directory &amp; Programmes</h1>
+    <p>Complete official SASI Institute directory: <strong>{{ dept_rows|length }} departments</strong> and <strong>{{ total_programmes }} programmes</strong> across UG, PG, Ph.D., and Diploma.</p>
+  </div>
+</div>
+
+<div class="kpi-strip kpi-strip-6">
+  <div class="kpi-cell">
+    <div class="kpi-label">Total</div>
+    <div class="kpi-value">{{ total_programmes }}</div>
+    <div class="kpi-meta">All programmes</div>
+  </div>
+  <div class="kpi-cell">
+    <div class="kpi-label">B.Tech</div>
+    <div class="kpi-value accent-info">{{ level_counts.get('B.Tech', 0) }}</div>
+    <div class="kpi-meta">Incl. CIC</div>
+  </div>
+  <div class="kpi-cell">
+    <div class="kpi-label">MBA</div>
+    <div class="kpi-value">{{ level_counts.get('MBA', 0) }}</div>
+    <div class="kpi-meta">PG Management</div>
+  </div>
+  <div class="kpi-cell">
+    <div class="kpi-label">M.Tech</div>
+    <div class="kpi-value">{{ level_counts.get('M.Tech', 0) }}</div>
+    <div class="kpi-meta">PG Engineering</div>
+  </div>
+  <div class="kpi-cell">
+    <div class="kpi-label">Ph.D.</div>
+    <div class="kpi-value">{{ level_counts.get('Ph.D.', 0) }}</div>
+    <div class="kpi-meta">Research</div>
+  </div>
+  <div class="kpi-cell">
+    <div class="kpi-label">Diploma</div>
+    <div class="kpi-value">{{ level_counts.get('Diploma', 0) }}</div>
+    <div class="kpi-meta">Polytechnic</div>
+  </div>
+</div>
+
+<section class="panel">
+  <div class="panel-header">
+    <div>
+      <h2 class="panel-title">Academic Programmes ({{ programme_rows|length }})</h2>
+      <p class="panel-subtitle">Deactivating hides a programme from new registrations without deleting referenced student records.</p>
+    </div>
+    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+      <a href="{{ url_for('admin.programmes') }}" class="btn {{ 'btn-navy' if not level_filter else 'btn-secondary' }} btn-sm">All ({{ total_programmes }})</a>
+      {% for lvl in academic_levels %}
+        <a href="{{ url_for('admin.programmes', level=lvl) }}" class="btn {{ 'btn-navy' if level_filter == lvl else 'btn-secondary' }} btn-sm">
+          {{ lvl }} ({{ level_counts.get(lvl, 0) }})
+        </a>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Code</th>
+          <th>Programme / Branch</th>
+          <th>Level</th>
+          <th>Department</th>
+          <th class="text-right">Duration</th>
+          <th class="text-right">Students</th>
+          <th>Status</th>
+          <th class="text-right">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for prog, dept, student_count in programme_rows %}
+        <tr>
+          <td class="mono" style="font-weight:600; color:var(--text-heading); white-space:nowrap;">{{ prog.programme_code }}</td>
+          <td style="font-weight:500; color:var(--text-primary);">{{ prog.programme_name }}</td>
+          <td><span class="badge badge-role-admin">{{ prog.academic_level }}</span></td>
+          <td style="font-size:0.8125rem;">{{ dept.department_name }} {% if dept.department_code %}<span class="mono text-muted">({{ dept.department_code }})</span>{% endif %}</td>
+          <td class="text-right tabular">{{ (prog.duration_years ~ ' yrs') if prog.duration_years else 'Research' }}</td>
+          <td class="text-right tabular">{{ student_count }}</td>
+          <td>
+            {% if prog.is_active %}
+              <span class="badge badge-resolved"><span class="badge-dot"></span>Active</span>
+            {% else %}
+              <span class="badge badge-closed"><span class="badge-dot"></span>Inactive</span>
+            {% endif %}
+          </td>
+          <td class="text-right">
+            <form method="POST" action="{{ url_for('admin.toggle_programme', programme_id=prog.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn {{ 'btn-danger-outline' if prog.is_active else 'btn-secondary' }} btn-sm">
+                {{ 'Deactivate' if prog.is_active else 'Activate' }}
+              </button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-header">
+    <div>
+      <h2 class="panel-title">Official Department Directory ({{ dept_rows|length }})</h2>
+      <p class="panel-subtitle">Maintained separately from programmes as the 11 institutional departments</p>
+    </div>
+    <a href="{{ url_for('admin.departments') }}" class="btn btn-secondary btn-sm">Manage Departments</a>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Code</th>
+          <th>Department Name</th>
+          <th class="text-right">Programmes</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for dept, prog_count in dept_rows %}
+        <tr>
+          <td class="mono" style="font-weight:600; color:var(--text-heading);">{{ dept.department_code or '—' }}</td>
+          <td style="font-weight:500; color:var(--text-primary);">{{ dept.department_name }}</td>
+          <td class="text-right tabular">{{ prog_count }}</td>
+          <td>
+            {% if dept.is_active %}
+              <span class="badge badge-resolved"><span class="badge-dot"></span>Active</span>
+            {% else %}
+              <span class="badge badge-closed"><span class="badge-dot"></span>Inactive</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

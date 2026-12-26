@@ -1,0 +1,195 @@
+{% extends "portal_base.html" %}
+
+{% block title %}Support &amp; Feedback — ResolveDesk{% endblock %}
+{% block topbar_title %}Support{% endblock %}
+
+{% block portal_content %}
+<div class="breadcrumb">
+  <a href="{{ url_for('faculty.dashboard' if current_user.is_faculty else ('admin.dashboard' if current_user.is_admin else 'user.dashboard')) }}">Dashboard</a>
+  <span>/</span>
+  <span>Support</span>
+</div>
+
+<div class="page-header">
+  <div>
+    <h1>Support &amp; Feedback</h1>
+    <p>Report a bug, request a feature update, or send feedback directly to the ResolveDesk maintainer with an optional screenshot.</p>
+  </div>
+</div>
+
+{% if not email_ready %}
+<div class="alert alert-warning" style="margin-bottom:20px;">
+  <div class="alert-body">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+    <span>
+      {% if not support_email_configured %}
+        Support recipient email is not configured (<code>SUPPORT_EMAIL</code> is missing in <code>.env</code>).
+      {% else %}
+        Resend email delivery is not configured (<code>RESEND_API_KEY</code> or <code>MAIL_FROM</code> is missing in <code>.env</code>).
+      {% endif %}
+    </span>
+  </div>
+</div>
+{% endif %}
+
+<div class="detail-grid">
+  <section class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title">Send a Support Request</h2>
+    </div>
+    <div class="panel-body">
+      <form method="POST" action="{{ url_for('support.index') }}" enctype="multipart/form-data" style="display:flex; flex-direction:column; gap:18px;" data-loading>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div class="form-group">
+          <label for="issue_type" class="form-label">Problem / Request Type <span class="req">*</span></label>
+          <select id="issue_type" name="issue_type" class="form-control {{ 'is-invalid' if errors.get('issue_type') else '' }}" required>
+            <option value="">Select what you need help with</option>
+            {% for item in issue_types %}
+              <option value="{{ item }}" {{ 'selected' if form_data.issue_type == item else '' }}>{{ item }}</option>
+            {% endfor %}
+          </select>
+          {% if errors.get('issue_type') %}<span class="form-error">{{ errors.issue_type }}</span>{% endif %}
+        </div>
+
+        <div class="form-group">
+          <label for="subject" class="form-label">Short Subject (optional)</label>
+          <input type="text" id="subject" name="subject"
+                 class="form-control {{ 'is-invalid' if errors.get('subject') else '' }}"
+                 value="{{ form_data.subject }}"
+                 placeholder="e.g., Unable to filter complaints by status on mobile"
+                 maxlength="120">
+          {% if errors.get('subject') %}<span class="form-error">{{ errors.subject }}</span>{% endif %}
+        </div>
+
+        <div class="form-group">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <label for="description" class="form-label">Description <span class="req">*</span></label>
+            <span class="form-hint tabular" id="supportDescCounter">0 / 4000</span>
+          </div>
+          <textarea id="description" name="description" rows="6"
+                    class="form-control {{ 'is-invalid' if errors.get('description') else '' }}"
+                    placeholder="Explain the issue, steps to reproduce, or the update you'd like to see..."
+                    minlength="10" maxlength="4000" data-char-count="supportDescCounter" required>{{ form_data.description }}</textarea>
+          {% if errors.get('description') %}
+            <span class="form-error">{{ errors.description }}</span>
+          {% else %}
+            <span class="form-hint">Minimum 10 characters.</span>
+          {% endif %}
+        </div>
+
+        <div class="form-group">
+          <label for="attachment" class="form-label">Screenshot / Image (optional)</label>
+          <label class="support-upload-zone {{ 'is-invalid' if errors.get('attachment') else '' }}" for="attachment" id="uploadZone">
+            <input type="file" id="attachment" name="attachment" accept="image/png,image/jpeg,image/webp,image/gif" class="sr-only">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            <span class="support-upload-title" id="uploadTitle">Click to attach an image</span>
+            <span class="support-upload-hint">PNG, JPG, WEBP, or GIF &middot; Maximum 5 MB</span>
+          </label>
+          <div class="support-preview" id="uploadPreview" style="display:none;">
+            <img id="uploadPreviewImg" alt="Attachment preview">
+            <div class="support-preview-meta">
+              <strong id="uploadPreviewName"></strong>
+              <span id="uploadPreviewSize" class="table-sub"></span>
+            </div>
+            <button type="button" class="btn btn-danger-outline btn-sm" id="uploadRemoveBtn">Remove</button>
+          </div>
+          {% if errors.get('attachment') %}<span class="form-error">{{ errors.attachment }}</span>{% endif %}
+        </div>
+
+        <div style="display:flex; gap:10px; padding-top:4px;">
+          <button type="submit" class="btn btn-primary" data-loading-text="Sending request...">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+            Send Support Request
+          </button>
+          <a href="{{ url_for('faculty.dashboard' if current_user.is_faculty else ('admin.dashboard' if current_user.is_admin else 'user.dashboard')) }}" class="btn btn-secondary">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title">Your Sender Details</h2>
+    </div>
+    <div class="panel-body">
+      <div class="meta-list">
+        <div class="meta-item">
+          <span class="meta-label">Name</span>
+          <span class="meta-value">{{ current_user.full_name }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Reply-To Email</span>
+          <span class="meta-value">{{ current_user.email }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Role</span>
+          <span class="meta-value">{{ current_user.role_label }}</span>
+        </div>
+        {% if current_user.department %}
+        <div class="meta-item">
+          <span class="meta-label">Department</span>
+          <span class="meta-value">{{ current_user.department.department_name }}</span>
+        </div>
+        {% endif %}
+        <div class="meta-item">
+          <span class="meta-label">Response Note</span>
+          <span class="meta-value" style="font-weight:400; color:var(--text-muted); font-size:0.8125rem; line-height:1.5;">
+            Your request is emailed directly via Resend so we can investigate and reply to your college email address.
+          </span>
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+  (function () {
+    const input = document.getElementById("attachment");
+    const zone = document.getElementById("uploadZone");
+    const preview = document.getElementById("uploadPreview");
+    const img = document.getElementById("uploadPreviewImg");
+    const nameEl = document.getElementById("uploadPreviewName");
+    const sizeEl = document.getElementById("uploadPreviewSize");
+    const removeBtn = document.getElementById("uploadRemoveBtn");
+    if (!input || !zone || !preview) return;
+
+    function formatSize(bytes) {
+      if (bytes < 1024) return bytes + " B";
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+      return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+    }
+
+    function clearFile() {
+      input.value = "";
+      preview.style.display = "none";
+      zone.style.display = "flex";
+      img.removeAttribute("src");
+    }
+
+    input.addEventListener("change", function () {
+      const file = input.files && input.files[0];
+      if (!file) {
+        clearFile();
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        alert("This image is larger than 5 MB. Please choose a smaller screenshot.");
+        clearFile();
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        img.src = e.target.result;
+        nameEl.textContent = file.name;
+        sizeEl.textContent = formatSize(file.size);
+        zone.style.display = "none";
+        preview.style.display = "flex";
+      };
+      reader.readAsDataURL(file);
+    });
+
+    if (removeBtn) removeBtn.addEventListener("click", clearFile);
+  })();
+</script>
+{% endblock %}

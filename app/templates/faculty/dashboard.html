@@ -1,0 +1,160 @@
+{% extends "portal_base.html" %}
+{% from "_macros.html" import status_badge, priority_tag, sla_badge %}
+
+{% block title %}Faculty Dashboard — ResolveDesk{% endblock %}
+{% block topbar_title %}Faculty Dashboard{% endblock %}
+
+{% block portal_content %}
+<div class="page-header">
+  <div>
+    <h1>Welcome, {{ current_user.full_name }}</h1>
+    <p>
+      {% if current_user.department %}
+        {{ current_user.department.department_name }} &middot; Review incoming requests and manage complaints you have accepted.
+      {% else %}
+        Review incoming complaint requests and manage accepted tickets.
+      {% endif %}
+    </p>
+  </div>
+</div>
+
+<div class="kpi-strip">
+  <div class="kpi-cell">
+    <div class="kpi-label">Pending Requests</div>
+    <div class="kpi-value accent-warning">{{ data.stats.pending_requests }}</div>
+    <div class="kpi-meta">Waiting for acceptance</div>
+  </div>
+  <div class="kpi-cell">
+    <div class="kpi-label">In Progress</div>
+    <div class="kpi-value accent-info">{{ data.stats.in_progress }}</div>
+    <div class="kpi-meta">Accepted &amp; active</div>
+  </div>
+  <div class="kpi-cell">
+    <div class="kpi-label">Resolved / Closed</div>
+    <div class="kpi-value accent-success">{{ data.stats.resolved }}</div>
+    <div class="kpi-meta">Completed by you</div>
+  </div>
+  <div class="kpi-cell">
+    <div class="kpi-label">Total Accepted</div>
+    <div class="kpi-value">{{ data.stats.total_accepted }}</div>
+    <div class="kpi-meta">All-time claimed</div>
+  </div>
+</div>
+
+<section class="panel">
+  <div class="panel-header">
+    <div>
+      <h2 class="panel-title">Incoming Complaint Requests</h2>
+      <p class="panel-subtitle">Sent specifically to you. First selected faculty to accept takes ownership.</p>
+    </div>
+  </div>
+  {% if data.pending_requests %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Complaint</th>
+          <th>Student</th>
+          <th>Priority</th>
+          <th>Submitted</th>
+          <th class="text-right">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in data.pending_requests %}
+        <tr>
+          <td>
+            <a href="{{ url_for('faculty.complaint_detail', complaint_id=c.complaint_id) }}" class="table-title-link" style="max-width:290px;">{{ c.title }}</a>
+            <span class="table-sub"><span class="mono">{{ c.reference_number }}</span> &middot; {{ c.category.category_name if c.category else '—' }} {{ sla_badge(c) }}</span>
+          </td>
+          <td>
+            {% if c.is_anonymous %}
+              <span class="badge badge-anonymous">Anonymous</span>
+              <span class="table-sub">Identity hidden</span>
+            {% else %}
+              <span style="color:var(--text-heading); font-weight:500;">{{ c.user.full_name }}</span>
+              {% if c.user.roll_number %}<span class="table-sub mono">{{ c.user.roll_number }}</span>{% endif %}
+            {% endif %}
+          </td>
+          <td>{{ priority_tag(c.priority) }}</td>
+          <td class="tabular" style="font-size:0.8125rem; white-space:nowrap;">{{ c.created_at.strftime('%d %b %Y') }}</td>
+          <td class="text-right" style="white-space:nowrap;">
+            <div style="display:inline-flex; gap:6px;">
+              <a href="{{ url_for('faculty.complaint_detail', complaint_id=c.complaint_id) }}" class="btn btn-secondary btn-sm">View</a>
+              <form method="POST" action="{{ url_for('faculty.accept', complaint_id=c.complaint_id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-primary btn-sm">Accept</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-icon">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="20 6 9 17 4 12"/></svg>
+    </div>
+    <h3>No pending requests</h3>
+    <p>Complaints sent directly to you by students will appear here for acceptance.</p>
+  </div>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-header">
+    <div>
+      <h2 class="panel-title">Your Accepted Complaints</h2>
+      <p class="panel-subtitle">Complaints you accepted and are responsible for resolving</p>
+    </div>
+  </div>
+  {% if data.accepted_complaints %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Complaint</th>
+          <th>Student</th>
+          <th>Priority</th>
+          <th>Status</th>
+          <th>Updated</th>
+          <th class="text-right">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in data.accepted_complaints %}
+        <tr>
+          <td>
+            <a href="{{ url_for('faculty.complaint_detail', complaint_id=c.complaint_id) }}" class="table-title-link" style="max-width:290px;">{{ c.title }}</a>
+            <span class="table-sub"><span class="mono">{{ c.reference_number }}</span> &middot; {{ c.category.category_name if c.category else '—' }} {{ sla_badge(c) }}</span>
+          </td>
+          <td>
+            {% if c.is_anonymous %}
+              <span class="badge badge-anonymous">Anonymous</span>
+              <span class="table-sub">Identity hidden</span>
+            {% else %}
+              <span style="color:var(--text-heading); font-weight:500;">{{ c.user.full_name }}</span>
+              {% if c.user.roll_number %}<span class="table-sub mono">{{ c.user.roll_number }}</span>{% endif %}
+            {% endif %}
+          </td>
+          <td>{{ priority_tag(c.priority) }}</td>
+          <td>{{ status_badge(c.status) }}</td>
+          <td class="tabular" style="font-size:0.8125rem; white-space:nowrap;">{{ c.updated_at.strftime('%d %b %Y') }}</td>
+          <td class="text-right">
+            <a href="{{ url_for('faculty.complaint_detail', complaint_id=c.complaint_id) }}" class="btn btn-secondary btn-sm">Manage</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <h3>No accepted complaints yet</h3>
+    <p>Once you accept an incoming complaint request, it will appear here so you can update progress and record resolutions.</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

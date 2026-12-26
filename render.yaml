@@ -1,0 +1,40 @@
+services:
+  - type: web
+    name: resolvedesk
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn wsgi:app --bind 0.0.0.0:$PORT --workers 2 --threads 4 --timeout 60
+    healthCheckPath: /health
+    envVars:
+      - key: FLASK_ENV
+        value: production
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ALLOWED_EMAIL_DOMAIN
+        value: sasi.ac.in
+      - key: SLA_PENDING_HOURS
+        value: "48"
+      - key: SLA_PROGRESS_HOURS
+        value: "120"
+      - key: RATE_LIMIT_ENABLED
+        value: "true"
+      # Set these securely in the Render Dashboard (never commit real values):
+      - key: DATABASE_URL
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: SUPPORT_EMAIL
+        sync: false
+      - key: ADMIN_NAME
+        value: System Administrator
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false

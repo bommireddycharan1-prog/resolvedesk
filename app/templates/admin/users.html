@@ -1,0 +1,145 @@
+{% extends "portal_base.html" %}
+{% from "_macros.html" import render_pagination %}
+
+{% block title %}User Management — ResolveDesk Admin{% endblock %}
+{% block topbar_title %}User Management{% endblock %}
+
+{% block portal_content %}
+<div class="page-header">
+  <div>
+    <h1>Registered Users</h1>
+    <p>Search accounts, inspect complaint histories, and deactivate access when required.</p>
+  </div>
+</div>
+
+<section class="panel">
+  <form method="GET" action="{{ url_for('admin.users') }}" class="filter-bar">
+    <div class="filter-search">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="search" name="q" value="{{ filters.q }}" class="form-control" placeholder="Search by name, email, or phone...">
+    </div>
+
+    <select name="role" class="form-control filter-select" aria-label="Filter by role">
+      <option value="">All roles</option>
+      <option value="USER" {{ 'selected' if filters.role == 'USER' else '' }}>Students</option>
+      <option value="FACULTY" {{ 'selected' if filters.role == 'FACULTY' else '' }}>Faculty</option>
+      <option value="ADMIN" {{ 'selected' if filters.role == 'ADMIN' else '' }}>Administrators</option>
+    </select>
+
+    <select name="department_id" class="form-control filter-select" aria-label="Filter by department">
+      <option value="">All departments</option>
+      {% for d in departments %}
+        <option value="{{ d.department_id }}" {{ 'selected' if filters.department_id == (d.department_id|string) else '' }}>{{ d.department_code or d.department_name }}</option>
+      {% endfor %}
+    </select>
+
+    <select name="programme_id" class="form-control filter-select" aria-label="Filter by programme">
+      <option value="">All programmes</option>
+      {% for p in programmes %}
+        <option value="{{ p.id }}" {{ 'selected' if filters.programme_id == (p.id|string) else '' }}>{{ p.programme_code }} ({{ p.academic_level }})</option>
+      {% endfor %}
+    </select>
+
+    <select name="year_of_study" class="form-control filter-select" aria-label="Filter by year">
+      <option value="">All years</option>
+      {% for yr in all_years %}
+        <option value="{{ yr }}" {{ 'selected' if filters.year_of_study == yr else '' }}>{{ yr }}</option>
+      {% endfor %}
+    </select>
+
+    <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+    {% if filters.q or filters.role or filters.department_id or filters.programme_id or filters.year_of_study %}
+      <a href="{{ url_for('admin.users') }}" class="btn btn-ghost btn-sm">Reset</a>
+    {% endif %}
+  </form>
+
+  {% if user_rows %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Contact</th>
+          <th>Role</th>
+          <th>Verified</th>
+          <th class="text-right">Tickets</th>
+          <th>Status</th>
+          <th class="text-right">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for user, complaint_count in user_rows %}
+        <tr>
+          <td>
+            <div style="display:flex; align-items:center; gap:9px;">
+              <span class="avatar" style="width:30px; height:30px; font-size:0.71875rem;">{{ user.initials }}</span>
+              <a href="{{ url_for('admin.user_detail', user_id=user.user_id) }}" style="color:var(--text-heading); font-weight:500;">{{ user.full_name }}</a>
+            </div>
+          </td>
+          <td>
+            <span style="display:block; font-size:0.8125rem;">{{ user.email }}</span>
+            <span class="table-sub tabular">{{ user.phone or 'No phone' }}</span>
+          </td>
+          <td>
+            <span class="badge {{ 'badge-role-admin' if user.is_admin else ('badge-assigned' if user.is_faculty else 'badge-role-user') }}">{{ user.role_label }}</span>
+            {% if user.programme %}
+              <span class="table-sub mono">{{ user.programme.programme_code }}{% if user.year_of_study %} &middot; {{ user.year_of_study }}{% endif %}</span>
+            {% elif user.department %}
+              <span class="table-sub">{{ user.department.department_code or user.department.department_name }}</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if user.email_verified %}
+              <span class="badge badge-verified"><span class="badge-dot"></span>Verified</span>
+            {% else %}
+              <span class="badge badge-unverified"><span class="badge-dot"></span>Pending</span>
+            {% endif %}
+          </td>
+          <td class="text-right tabular">{{ complaint_count }}</td>
+          <td>
+            {% if user.is_active %}
+              <span class="badge badge-resolved"><span class="badge-dot"></span>Active</span>
+            {% else %}
+              <span class="badge badge-closed"><span class="badge-dot"></span>Inactive</span>
+            {% endif %}
+            {% if user.is_faculty and not user.is_faculty_approved %}
+              <span class="badge badge-pending" style="margin-top:4px; display:inline-flex;">Awaiting Approval</span>
+            {% endif %}
+          </td>
+          <td class="text-right" style="white-space:nowrap;">
+            <div style="display:inline-flex; gap:6px;">
+              {% if user.is_faculty and not user.is_faculty_approved %}
+              <form method="POST" action="{{ url_for('admin.approve_faculty', user_id=user.user_id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-primary btn-sm">Approve</button>
+              </form>
+              {% endif %}
+              <a href="{{ url_for('admin.user_detail', user_id=user.user_id) }}" class="btn btn-secondary btn-sm">View</a>
+              {% if user.user_id != current_user.user_id %}
+              <form method="POST" action="{{ url_for('admin.toggle_user_active', user_id=user.user_id) }}"
+                    data-confirm-title="{{ 'Deactivate account?' if user.is_active else 'Reactivate account?' }}"
+                    data-confirm="{{ user.full_name }} will {{ 'lose sign-in access until reactivated.' if user.is_active else 'regain sign-in access.' }}"
+                    data-confirm-button="{{ 'Deactivate' if user.is_active else 'Reactivate' }}"
+                    data-confirm-style="{{ 'danger' if user.is_active else 'primary' }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn {{ 'btn-danger-outline' if user.is_active else 'btn-secondary' }} btn-sm">
+                  {{ 'Deactivate' if user.is_active else 'Activate' }}
+                </button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ render_pagination(pagination, 'admin.users', filters) }}
+  {% else %}
+  <div class="empty-state">
+    <h3>No accounts found</h3>
+    <p>No users match your current search criteria.</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

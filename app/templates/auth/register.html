@@ -1,0 +1,273 @@
+{% extends "base.html" %}
+{% from "_macros.html" import brand_logo, render_flashes, password_toggle_btn, theme_toggle %}
+
+{% block title %}Sign up — ResolveDesk{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
+{% endblock %}
+
+{% block body %}
+<div class="auth-shell">
+  {{ theme_toggle('auth-theme-toggle') }}
+  <main class="auth-main">
+    <div class="auth-mobile-brand">
+      <a href="{{ url_for('public.index') }}">{{ brand_logo(sub="SASI Institute Portal") }}</a>
+    </div>
+
+    <div class="auth-panel" style="max-width:540px;">
+      <a href="{{ url_for('public.index') }}" class="auth-back">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+        Back to portal home
+      </a>
+
+      <div class="auth-header">
+        <h2>Create an account</h2>
+        <p>Step 1 of 2 &middot; Sign up as Student or Faculty with your @{{ allowed_email_domain }} email.</p>
+      </div>
+
+      <div class="domain-notice">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span>Only official <strong class="mono">@{{ allowed_email_domain }}</strong> college email addresses are accepted.</span>
+      </div>
+
+      {% if not email_ready %}
+      <div class="alert alert-warning" style="margin-bottom:16px;">
+        <div class="alert-body">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span><strong>Email setup required:</strong> Configure <code>RESEND_API_KEY</code> and <code>MAIL_FROM</code> in <code>.env</code> to enable verification emails.</span>
+        </div>
+      </div>
+      {% endif %}
+
+      {{ render_flashes() }}
+
+      <div class="role-tabs" role="tablist" aria-label="Account type">
+        <button type="button" class="role-tab {{ 'is-active' if form_data.account_type != 'faculty' else '' }}" data-role-tab="student" role="tab">Student</button>
+        <button type="button" class="role-tab {{ 'is-active' if form_data.account_type == 'faculty' else '' }}" data-role-tab="faculty" role="tab">Faculty</button>
+      </div>
+
+      <form method="POST" action="{{ url_for('auth.register') }}" class="auth-form" data-loading>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="account_type" id="roleInput" value="{{ form_data.account_type }}">
+
+        <div class="form-group">
+          <label for="full_name" class="form-label">Full name <span class="req">*</span></label>
+          <input type="text" id="full_name" name="full_name"
+                 class="form-control {{ 'is-invalid' if errors.get('full_name') else '' }}"
+                 value="{{ form_data.full_name }}" placeholder="Enter your full name"
+                 autocomplete="name" minlength="2" maxlength="120" required>
+          {% if errors.get('full_name') %}<span class="form-error">{{ errors.full_name }}</span>{% endif %}
+        </div>
+
+        <div class="form-group">
+          <label for="email" class="form-label">College email <span class="req">*</span></label>
+          <input type="email" id="email" name="email"
+                 class="form-control {{ 'is-invalid' if errors.get('email') else '' }}"
+                 value="{{ form_data.email }}" placeholder="yourname@{{ allowed_email_domain }}"
+                 autocomplete="email" maxlength="150"
+                 data-college-domain="{{ allowed_email_domain }}"
+                 data-domain-hint="emailDomainHint" required>
+          {% if errors.get('email') %}
+            <span class="form-error">{{ errors.email }}</span>
+          {% else %}
+            <span class="form-hint" id="emailDomainHint">Use your official @{{ allowed_email_domain }} college email address.</span>
+          {% endif %}
+        </div>
+
+        {# STUDENT: Academic Level -> Dependent Programme -> Dependent Year + Section + Roll No #}
+        <div id="studentAcademicFields" style="{{ 'display:none;' if form_data.account_type == 'faculty' else 'display:flex; flex-direction:column; gap:15px;' }}">
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="academic_level" class="form-label">Academic Level <span class="req">*</span></label>
+              <select id="academic_level" name="academic_level"
+                      class="form-control {{ 'is-invalid' if errors.get('academic_level') else '' }}"
+                      {{ 'required' if form_data.account_type != 'faculty' else '' }}>
+                <option value="">Select level</option>
+                {% for lvl in academic_levels %}
+                  <option value="{{ lvl }}" {{ 'selected' if form_data.academic_level == lvl else '' }}>{{ lvl }}</option>
+                {% endfor %}
+              </select>
+              {% if errors.get('academic_level') %}<span class="form-error">{{ errors.academic_level }}</span>{% endif %}
+            </div>
+
+            <div class="form-group">
+              <label for="year_of_study" class="form-label">Year of Study <span class="req">*</span></label>
+              <select id="year_of_study" name="year_of_study"
+                      class="form-control {{ 'is-invalid' if errors.get('year_of_study') else '' }}"
+                      data-selected="{{ form_data.year_of_study }}"
+                      {{ 'required' if form_data.account_type != 'faculty' else '' }}>
+                <option value="">Select academic level first</option>
+              </select>
+              {% if errors.get('year_of_study') %}<span class="form-error">{{ errors.year_of_study }}</span>{% endif %}
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="academic_programme_id" class="form-label">Department / Branch <span class="req">*</span></label>
+            <select id="academic_programme_id" name="academic_programme_id"
+                    class="form-control {{ 'is-invalid' if errors.get('academic_programme_id') else '' }}"
+                    data-selected="{{ form_data.academic_programme_id }}"
+                    {{ 'required' if form_data.account_type != 'faculty' else '' }}>
+              <option value="">Select academic level first</option>
+            </select>
+            {% if errors.get('academic_programme_id') %}
+              <span class="form-error">{{ errors.academic_programme_id }}</span>
+            {% else %}
+              <span class="form-hint">Programmes update automatically based on your selected academic level.</span>
+            {% endif %}
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="roll_number" class="form-label">Roll number <span class="req">*</span></label>
+              <input type="text" id="roll_number" name="roll_number"
+                     class="form-control {{ 'is-invalid' if errors.get('roll_number') else '' }}"
+                     value="{{ form_data.roll_number }}" placeholder="Enter your college roll number"
+                     maxlength="30" {{ 'required' if form_data.account_type != 'faculty' else '' }}>
+              {% if errors.get('roll_number') %}<span class="form-error">{{ errors.roll_number }}</span>{% endif %}
+            </div>
+
+            <div class="form-group">
+              <label for="section" class="form-label">Section (optional)</label>
+              <input type="text" id="section" name="section"
+                     class="form-control {{ 'is-invalid' if errors.get('section') else '' }}"
+                     value="{{ form_data.section }}" placeholder="e.g., A, B, C" maxlength="10">
+              {% if errors.get('section') %}<span class="form-error">{{ errors.section }}</span>{% endif %}
+            </div>
+          </div>
+        </div>
+
+        {# FACULTY: Official Department Directory #}
+        <div class="form-group" id="facultyDeptGroup" style="{{ '' if form_data.account_type == 'faculty' else 'display:none;' }}">
+          <label for="department_id" class="form-label">Department <span class="req">*</span></label>
+          <select id="department_id" name="department_id"
+                  class="form-control {{ 'is-invalid' if errors.get('department_id') else '' }}"
+                  {{ 'required' if form_data.account_type == 'faculty' else '' }}>
+            <option value="">Select your department</option>
+            {% for d in departments %}
+              <option value="{{ d.department_id }}" {{ 'selected' if form_data.department_id == (d.department_id|string) else '' }}>
+                {{ d.department_name }}{% if d.department_code %} ({{ d.department_code }}){% endif %}
+              </option>
+            {% endfor %}
+          </select>
+          {% if errors.get('department_id') %}<span class="form-error">{{ errors.department_id }}</span>{% endif %}
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="password" class="form-label">Password <span class="req">*</span></label>
+            <div class="input-with-toggle">
+              <input type="password" id="password" name="password"
+                     class="form-control {{ 'is-invalid' if errors.get('password') else '' }}"
+                     placeholder="Min 8 characters"
+                     autocomplete="new-password" minlength="8"
+                     data-password-strength="regStrength" required>
+              {{ password_toggle_btn('password') }}
+            </div>
+            <div class="password-strength" id="regStrength" aria-hidden="true">
+              <span></span><span></span><span></span><span></span>
+            </div>
+            {% if errors.get('password') %}<span class="form-error">{{ errors.password }}</span>{% endif %}
+          </div>
+
+          <div class="form-group">
+            <label for="confirm_password" class="form-label">Confirm password <span class="req">*</span></label>
+            <div class="input-with-toggle">
+              <input type="password" id="confirm_password" name="confirm_password"
+                     class="form-control" placeholder="Re-enter password"
+                     autocomplete="new-password" data-match-target="password" required>
+              {{ password_toggle_btn('confirm_password') }}
+            </div>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block" data-loading-text="Sending verification code...">
+          Send Verification Code
+        </button>
+      </form>
+
+      <div class="auth-switch">
+        Already have an account? <a href="{{ url_for('auth.login') }}">Login</a>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script type="application/json" id="academicProgrammesData">{{ all_programmes | tojson }}</script>
+<script type="application/json" id="yearsByLevelData">{{ years_by_level | tojson }}</script>
+<script>
+  (function () {
+    const programmes = JSON.parse(document.getElementById("academicProgrammesData").textContent || "[]");
+    const yearsByLevel = JSON.parse(document.getElementById("yearsByLevelData").textContent || "{}");
+
+    const tabs = document.querySelectorAll("[data-role-tab]");
+    const roleInput = document.getElementById("roleInput");
+    const studentFields = document.getElementById("studentAcademicFields");
+    const facultyDeptGroup = document.getElementById("facultyDeptGroup");
+    const facultyDeptSelect = document.getElementById("department_id");
+
+    const levelSelect = document.getElementById("academic_level");
+    const progSelect = document.getElementById("academic_programme_id");
+    const yearSelect = document.getElementById("year_of_study");
+    const rollInput = document.getElementById("roll_number");
+
+    function populateDependent(preserveSelection) {
+      const level = levelSelect.value;
+      const prevProg = preserveSelection ? progSelect.dataset.selected : "";
+      const prevYear = preserveSelection ? yearSelect.dataset.selected : "";
+
+      // Populate programmes matching selected level ONLY
+      progSelect.innerHTML = "";
+      const defaultOpt = document.createElement("option");
+      defaultOpt.value = "";
+      defaultOpt.textContent = level ? `Select ${level} programme / branch` : "Select academic level first";
+      progSelect.appendChild(defaultOpt);
+
+      if (level) {
+        programmes
+          .filter((p) => p.academic_level === level)
+          .forEach((p) => {
+            const opt = document.createElement("option");
+            opt.value = String(p.id);
+            opt.textContent = `${p.programme_name} (${p.programme_code})`;
+            if (prevProg && String(p.id) === String(prevProg)) opt.selected = true;
+            progSelect.appendChild(opt);
+          });
+      }
+
+      // Populate valid years for selected level ONLY
+      yearSelect.innerHTML = "";
+      const yDefault = document.createElement("option");
+      yDefault.value = "";
+      yDefault.textContent = level ? "Select year" : "Select academic level first";
+      yearSelect.appendChild(yDefault);
+
+      (yearsByLevel[level] || []).forEach((yr) => {
+        const opt = document.createElement("option");
+        opt.value = yr;
+        opt.textContent = yr;
+        if (prevYear && yr === prevYear) opt.selected = true;
+        yearSelect.appendChild(opt);
+      });
+    }
+
+    function applyRole(role) {
+      tabs.forEach((t) => t.classList.toggle("is-active", t.dataset.roleTab === role));
+      roleInput.value = role;
+      const isStudent = role === "student";
+      studentFields.style.display = isStudent ? "flex" : "none";
+      facultyDeptGroup.style.display = isStudent ? "none" : "";
+      levelSelect.required = isStudent;
+      progSelect.required = isStudent;
+      yearSelect.required = isStudent;
+      rollInput.required = isStudent;
+      facultyDeptSelect.required = !isStudent;
+    }
+
+    tabs.forEach((t) => t.addEventListener("click", () => applyRole(t.dataset.roleTab)));
+    levelSelect.addEventListener("change", () => populateDependent(false));
+    populateDependent(true);
+    applyRole(roleInput.value || "student");
+  })();
+</script>
+{% endblock %}

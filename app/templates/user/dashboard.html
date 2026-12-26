@@ -1,0 +1,182 @@
+{% extends "portal_base.html" %}
+{% from "_macros.html" import status_badge, priority_tag %}
+
+{% block title %}Dashboard — ResolveDesk{% endblock %}
+{% block topbar_title %}Dashboard{% endblock %}
+{% block topbar_actions %}{% endblock %}
+
+{% block portal_content %}
+<div class="page-header">
+  <div>
+    <h1>Welcome back, {{ current_user.full_name.split()[0] }}</h1>
+    <p>Track your submitted complaints and monitor resolution progress in real time.</p>
+  </div>
+  <a href="{{ url_for('complaints.submit') }}" class="btn btn-primary">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    Submit Complaint
+  </a>
+</div>
+
+<div class="kpi-strip">
+  <div class="kpi-cell">
+    <div class="kpi-label">Total Submitted</div>
+    <div class="kpi-value">{{ stats.total }}</div>
+    <div class="kpi-meta">All-time complaints</div>
+  </div>
+  <div class="kpi-cell">
+    <div class="kpi-label">Pending Review</div>
+    <div class="kpi-value accent-warning">{{ stats.pending }}</div>
+    <div class="kpi-meta">Awaiting assignment</div>
+  </div>
+  <div class="kpi-cell">
+    <div class="kpi-label">In Progress</div>
+    <div class="kpi-value accent-info">{{ stats.in_progress }}</div>
+    <div class="kpi-meta">Assigned or active</div>
+  </div>
+  <div class="kpi-cell">
+    <div class="kpi-label">Resolved / Closed</div>
+    <div class="kpi-value accent-success">{{ stats.resolved }}</div>
+    <div class="kpi-meta">Completed requests</div>
+  </div>
+</div>
+
+{% if current_user.is_student %}
+<section class="panel" style="margin-bottom:20px;">
+  <div class="panel-header">
+    <div>
+      <h2 class="panel-title">Academic Profile</h2>
+      <p class="panel-subtitle">Your enrolled department, branch / programme, and year</p>
+    </div>
+    <a href="{{ url_for('user.profile') }}" class="btn btn-secondary btn-sm">Edit Profile</a>
+  </div>
+  <div class="panel-body">
+    <div class="form-grid-2" style="grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:14px;">
+      <div>
+        <span class="meta-label" style="display:block;">Department</span>
+        <strong style="font-size:0.84375rem; color:var(--text-heading);">{{ current_user.department.department_name if current_user.department else 'Not set' }}</strong>
+      </div>
+      <div>
+        <span class="meta-label" style="display:block;">Branch / Programme</span>
+        <strong style="font-size:0.84375rem; color:var(--text-heading);">
+          {% if current_user.programme %}
+            {{ current_user.programme.programme_name }} ({{ current_user.programme.programme_code }})
+          {% else %}
+            Not set
+          {% endif %}
+        </strong>
+      </div>
+      <div>
+        <span class="meta-label" style="display:block;">Academic Level</span>
+        <strong style="font-size:0.84375rem; color:var(--text-heading);">{{ current_user.programme.academic_level if current_user.programme else '—' }}</strong>
+      </div>
+      <div>
+        <span class="meta-label" style="display:block;">Year &amp; Section</span>
+        <strong style="font-size:0.84375rem; color:var(--text-heading);">
+          {{ current_user.year_of_study or '—' }}{% if current_user.section %} &middot; Sec {{ current_user.section }}{% endif %}
+        </strong>
+      </div>
+      {% if current_user.roll_number %}
+      <div>
+        <span class="meta-label" style="display:block;">Roll Number</span>
+        <strong class="mono" style="font-size:0.84375rem; color:var(--text-heading);">{{ current_user.roll_number }}</strong>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<div class="detail-grid">
+  <section class="panel">
+    <div class="panel-header">
+      <div>
+        <h2 class="panel-title">Recent Complaints</h2>
+        <p class="panel-subtitle">Your most recently submitted issues</p>
+      </div>
+      <a href="{{ url_for('complaints.my_complaints') }}" class="btn btn-secondary btn-sm">View all</a>
+    </div>
+
+    {% if recent_complaints %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Complaint</th>
+            <th>Priority</th>
+            <th>Status</th>
+            <th class="text-right">Updated</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in recent_complaints %}
+          <tr>
+            <td>
+              <a href="{{ url_for('complaints.detail', complaint_id=c.complaint_id) }}" class="table-title-link" style="max-width:300px;">{{ c.title }}</a>
+              <span class="table-sub"><span class="mono">{{ c.reference_number }}</span> · {{ c.category.category_name if c.category else 'General' }}</span>
+            </td>
+            <td>{{ priority_tag(c.priority) }}</td>
+            <td>{{ status_badge(c.status) }}</td>
+            <td class="tabular text-right" style="font-size:0.8125rem; color:var(--text-muted); white-space:nowrap;">{{ c.updated_at.strftime('%d %b %Y') }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <div class="empty-icon">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/></svg>
+      </div>
+      <h3>No complaints submitted yet</h3>
+      <p>Report an issue and you will receive a tracking reference number to follow every update.</p>
+      <a href="{{ url_for('complaints.submit') }}" class="btn btn-primary btn-sm">Submit your first complaint</a>
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <div class="panel-header">
+      <div>
+        <h2 class="panel-title">Status Overview</h2>
+        <p class="panel-subtitle">Distribution of your tickets</p>
+      </div>
+    </div>
+    <div class="panel-body">
+      {% set denom = stats.total if stats.total > 0 else 1 %}
+      <div class="status-meter-list">
+        <div class="status-meter-row">
+          <div class="status-meter-head">
+            <span>Pending</span>
+            <strong class="tabular">{{ stats.pending }}</strong>
+          </div>
+          <div class="status-meter-track">
+            <div class="status-meter-fill" style="width: {{ (stats.pending / denom * 100)|round(1) }}%; background-color:var(--warning);"></div>
+          </div>
+        </div>
+        <div class="status-meter-row">
+          <div class="status-meter-head">
+            <span>Assigned &amp; In Progress</span>
+            <strong class="tabular">{{ stats.in_progress }}</strong>
+          </div>
+          <div class="status-meter-track">
+            <div class="status-meter-fill" style="width: {{ (stats.in_progress / denom * 100)|round(1) }}%; background-color:var(--brand-text);"></div>
+          </div>
+        </div>
+        <div class="status-meter-row">
+          <div class="status-meter-head">
+            <span>Resolved &amp; Closed</span>
+            <strong class="tabular">{{ stats.resolved }}</strong>
+          </div>
+          <div class="status-meter-track">
+            <div class="status-meter-fill" style="width: {{ (stats.resolved / denom * 100)|round(1) }}%; background-color:var(--success);"></div>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:22px; padding-top:16px; border-top:1px solid var(--border-subtle); font-size:0.8125rem; color:var(--text-muted); line-height:1.55;">
+        Need to check older tickets or filter by category? Open <a href="{{ url_for('complaints.my_complaints') }}">My Complaints</a> for search and filtering.
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}

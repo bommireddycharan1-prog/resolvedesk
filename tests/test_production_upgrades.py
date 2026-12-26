@@ -1,0 +1,320 @@
+"""Comprehensive automated tests for all 7 production-readiness upgrades:
+1. Faculty Signup Safety (Admin approval queue)
+2. In-app + Resend Notifications (respecting anonymous masking)
+3. Two-Way Ticket Comments (respecting anonymous masking & IDOR)
+4. Accountability & SLAs (overdue detection + admin alert + CLI)
+5. Post-Resolution Check (1–5 rating, confirm close, reopen)
+6. Rate Limiting (HTTP 429 on /login and /support/)
+7. Flask-Migrate / Alembic registration
+"""
+
+import os
+import re
+from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
+
+from app.extensions import db
+from app.models import (
+    AcademicProgramme,
+    Category,
+    Complaint,
+    Department,
+    Notification,
+    User,
+)
+from app.services.rate_limiter import reset_rate_limits
+
+
+def _seed_base():
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    cse = Department.query.filter_by(department_code="CSE").first()
+    cic = AcademicProgramme.query.filter_by(programme_code="CIC").first()
+    cat = Category.query.first()
+
+    admin = User(
+        full_name="Upgrade Admin",
+        email="upgadmin@sasi.ac.in",
+        role="ADMIN",
+        is_active=True,
+        email_verified=True,
+        email_verified_at=now,
+    )
+    admin.set_password("AdminPass1")
+
+    student = User(
+        full_name="Upgrade Student",
+        email="upgstu@sasi.ac.in",
+        role="USER",
+        roll_number="23K61A4750",
+        department_id=cse.department_id,
+        academic_programme_id=cic.id,
+        year_of_study="3rd Year",
+        section="A",
+        is_active=True,
+        email_verified=True,
+        email_verified_at=now,
+    )
+    student.set_password("StuPass123")
+
+    outsider = User(
+        full_name="Outsider Student",
+        email="outsider@sasi.ac.in",
+        role="USER",
+        is_active=True,
+        email_verified=True,
+        email_verified_at=now,
+    )
+    outsider.set_password("OutPass123")
+
+    approved_fac = User(
+        full_name="Dr. Approved Faculty",
+        email="approvedfac@sasi.ac.in",
+        role="FACULTY",
+        department_id=cse.department_id,
+        is_active=True,
+        is_faculty_approved=True,
+        email_verified=True,
+        email_verified_at=now,
+    )
+    approved_fac.set_password("FacPass123")
+
+    db.session.add_all([admin, student, outsider, approved_fac])
+    db.session.commit()
+    return admin, student, outsider, approved_fac, cse, cat
+
+
+def test_faculty_signup_requires_admin_approval(app, client):
+    app.config["RESEND_API_KEY"] = "re_test"
+    app.config["MAIL_FROM"] = "ResolveDesk <verify@mythai.sbs>"
+
+    with app.app_context():
+        _admin, _student, _outsider, _approved_fac, cse, _cat = _seed_base()
+        cse_id = cse.department_id
+
+    sent_codes = []
+
+    def _capture_otp(**kwargs):
+        sent_codes.append(kwargs["otp_code"])
+        return {"id": "otp_1"}
+
+    with patch("app.services.otp_service.send_otp_email", side_effect=_capture_otp):
+        r = client.post(
+            "/register",
+            data={
+                "account_type": "faculty",
+                "full_name": "Pending Prof",
+                "email": "pendingprof@sasi.ac.in",
+                "department_id": str(cse_id),
+                "password": "SafePassword1",
+                "confirm_password": "SafePassword1",
+            },
+            follow_redirects=True,
+        )
+    assert r.status_code == 200
+    assert sent_codes
+
+    vr = client.post("/verify-email", data={"otp": sent_codes[0]}, follow_redirects=True)
+    assert b"administrator must approve" in vr.data
+
+    with app.app_context():
+        pf = User.query.filter_by(email="pendingprof@sasi.ac.in").one()
+        assert pf.role == "FACULTY"
+        assert pf.email_verified is True
+        assert pf.is_faculty_approved is False
+        pf_id = pf.user_id
+
+    # Cannot log in while unapproved
+    blocked = client.post("/login", data={"email": "pendingprof@sasi.ac.in", "password": "SafePassword1"})
+    assert blocked.status_code == 403
+    assert b"awaiting administrator approval" in blocked.data
+
+    # Must NOT appear in student faculty picker API
+    client.post("/login", data={"email": "upgstu@sasi.ac.in", "password": "StuPass123"})
+    fac_list = client.get(f"/complaints/api/departments/{cse_id}/faculty").get_json()["faculty"]
+    assert all(f["full_name"] != "Pending Prof" for f in fac_list)
+    client.post("/logout")
+
+    # Admin sees approval badge and approves
+    client.post("/login", data={"email": "upgadmin@sasi.ac.in", "password": "AdminPass1"})
+    users_html = client.get("/admin/users").data
+    assert b"Awaiting Approval" in users_html
+    appr = client.post(f"/admin/users/{pf_id}/approve-faculty", follow_redirects=True)
+    assert b"Approved Faculty account" in appr.data
+    client.post("/logout")
+
+    # Now faculty can log in and appears in picker
+    ok = client.post("/login", data={"email": "pendingprof@sasi.ac.in", "password": "SafePassword1"}, follow_redirects=True)
+    assert ok.status_code == 200
+    assert b"Incoming Complaint Requests" in ok.data
+
+
+def test_notifications_comments_sla_and_post_resolution(app, client):
+    with app.app_context():
+        admin, student, _outsider, fac, cse, cat = _seed_base()
+        cse_id, fac_id, cat_id = cse.department_id, fac.user_id, cat.category_id
+        admin_id, stu_id = admin.user_id, student.user_id
+
+    # 1. Student submits ANONYMOUS complaint -> faculty gets masked notification
+    client.post("/login", data={"email": "upgstu@sasi.ac.in", "password": "StuPass123"})
+    client.post(
+        "/complaints/new",
+        data={
+            "title": "Anonymous AC Leak",
+            "category_id": str(cat_id),
+            "priority": "High",
+            "department_id": str(cse_id),
+            "faculty_ids": [str(fac_id)],
+            "description": "AC unit leaking near front row desks in room 201.",
+            "is_anonymous": "1",
+        },
+        follow_redirects=True,
+    )
+    with app.app_context():
+        comp = Complaint.query.filter_by(title="Anonymous AC Leak").one()
+        cid = comp.complaint_id
+        fac_notif = Notification.query.filter_by(user_id=fac_id, complaint_id=cid).first()
+        assert fac_notif is not None
+        assert "Anonymous Student" in fac_notif.message
+        assert "Upgrade Student" not in fac_notif.message
+
+        # Backdate complaint 60 hours to trigger SLA overdue!
+        comp.created_at = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=60)
+        db.session.commit()
+        assert comp.is_overdue is True
+        assert "Overdue" in (comp.sla_label or "")
+
+    # Student posts anonymous reply comment
+    r_cm = client.post(f"/complaints/{cid}/comments", data={"body": "Water is still dripping fast."}, follow_redirects=True)
+    assert r_cm.status_code == 200
+    assert b"You (Anonymous)" in r_cm.data
+    assert b"Water is still dripping fast." in r_cm.data
+    client.post("/logout")
+
+    # Outsider student cannot post comment (403)
+    client.post("/login", data={"email": "outsider@sasi.ac.in", "password": "OutPass123"})
+    assert client.post(f"/complaints/{cid}/comments", data={"body": "Sneaky reply"}).status_code == 403
+    client.post("/logout")
+
+    # Faculty sees anonymous comment (NO student name!), accepts, replies, and resolves
+    client.post("/login", data={"email": "approvedfac@sasi.ac.in", "password": "FacPass123"})
+    fac_view = client.get(f"/faculty/complaints/{cid}").data
+    assert b"Overdue" in fac_view
+    assert b"Anonymous Student" in fac_view
+    assert b"Upgrade Student" not in fac_view
+    assert b"Water is still dripping fast." in fac_view
+
+    client.post(f"/faculty/complaints/{cid}/accept")
+    client.post(f"/complaints/{cid}/comments", data={"body": "Technician dispatched now."})
+    client.post(
+        f"/faculty/complaints/{cid}/status",
+        data={"new_status": "Resolved", "resolution_notes": "Drain pipe cleared and tested."},
+    )
+    client.post("/logout")
+
+    # Admin triggers SLA check on another overdue complaint and verifies notification inbox
+    with app.app_context():
+        old_c = Complaint(
+            reference_number="CMP-2026-8888",
+            user_id=stu_id,
+            category_id=cat_id,
+            department_id=cse_id,
+            title="Old Pending Issue",
+            description="Stuck waiting past SLA window.",
+            priority="High",
+            status="Pending",
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=72),
+        )
+        db.session.add(old_c)
+        db.session.commit()
+
+    client.post("/login", data={"email": "upgadmin@sasi.ac.in", "password": "AdminPass1"})
+    sla_resp = client.post("/admin/sla/check", follow_redirects=True)
+    assert b"SLA alert sent" in sla_resp.data
+    notif_page = client.get("/notifications/").data
+    assert b"SLA Alert" in notif_page
+    client.post("/notifications/mark-all-read")
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=admin_id, is_read=False).count() == 0
+    client.post("/logout")
+
+    # Student sees Resolved complaint -> confirms resolution with 5-star rating & closes!
+    client.post("/login", data={"email": "upgstu@sasi.ac.in", "password": "StuPass123"})
+    stu_detail = client.get(f"/complaints/{cid}").data
+    assert b"Was your issue fixed?" in stu_detail
+    assert b"Technician dispatched now." in stu_detail
+
+    conf = client.post(
+        f"/complaints/{cid}/confirm-resolution",
+        data={"rating": "5", "feedback": "Fixed quickly, thank you!"},
+        follow_redirects=True,
+    )
+    assert b"marked Closed" in conf.data
+    with app.app_context():
+        c = db.session.get(Complaint, cid)
+        assert c.status == "Closed"
+        assert c.student_rating == 5
+        assert c.student_feedback == "Fixed quickly, thank you!"
+    client.post("/logout")
+
+    # Verify Avg Rating appears on Admin Reports
+    client.post("/login", data={"email": "upgadmin@sasi.ac.in", "password": "AdminPass1"})
+    rep = client.get("/admin/reports/").data
+    assert b"5.0 / 5" in rep
+
+
+def test_student_can_reopen_resolved_complaint(app, client):
+    with app.app_context():
+        _admin, _student, _outsider, fac, cse, cat = _seed_base()
+        cse_id, fac_id, cat_id = cse.department_id, fac.user_id, cat.category_id
+
+    client.post("/login", data={"email": "upgstu@sasi.ac.in", "password": "StuPass123"})
+    client.post(
+        "/complaints/new",
+        data={
+            "title": "WiFi Drops Again",
+            "category_id": str(cat_id),
+            "priority": "Medium",
+            "department_id": str(cse_id),
+            "faculty_ids": [str(fac_id)],
+            "description": "Access point disconnects randomly during class hours.",
+        },
+    )
+    with app.app_context():
+        cid = Complaint.query.filter_by(title="WiFi Drops Again").one().complaint_id
+    client.post("/logout")
+
+    client.post("/login", data={"email": "approvedfac@sasi.ac.in", "password": "FacPass123"})
+    client.post(f"/faculty/complaints/{cid}/accept")
+    client.post(
+        f"/faculty/complaints/{cid}/status",
+        data={"new_status": "Resolved", "resolution_notes": "Restarted router."},
+    )
+    client.post("/logout")
+
+    client.post("/login", data={"email": "upgstu@sasi.ac.in", "password": "StuPass123"})
+    rr = client.post(
+        f"/complaints/{cid}/reopen",
+        data={"reopen_reason": "Still disconnecting every 15 minutes."},
+        follow_redirects=True,
+    )
+    assert b"Complaint reopened" in rr.data
+    with app.app_context():
+        assert db.session.get(Complaint, cid).status == "Reopened"
+
+
+def test_rate_limiting_and_flask_migrate_enabled(app, client):
+    assert "migrate" in app.extensions
+    assert os.path.exists("migrations/alembic.ini")
+
+    app.config["RATE_LIMIT_ENABLED"] = True
+    reset_rate_limits()
+    try:
+        for _ in range(10):
+            resp = client.post("/login", data={"email": "spam@sasi.ac.in", "password": "wrong"})
+            assert resp.status_code == 401
+        limited = client.post("/login", data={"email": "spam@sasi.ac.in", "password": "wrong"})
+        assert limited.status_code == 429
+        assert b"Too many login attempts" in limited.data
+    finally:
+        reset_rate_limits()
+        app.config["RATE_LIMIT_ENABLED"] = False

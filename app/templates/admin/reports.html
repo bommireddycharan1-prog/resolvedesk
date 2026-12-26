@@ -1,0 +1,223 @@
+{% extends "portal_base.html" %}
+{% from "_macros.html" import priority_tag %}
+
+{% block title %}Reports &amp; Analytics — ResolveDesk Admin{% endblock %}
+{% block topbar_title %}Reports &amp; Analytics{% endblock %}
+
+{% block topbar_actions %}
+<a href="{{ url_for('reports.export_csv', type='complaints') }}" class="btn btn-primary btn-sm">Export All CSV</a>
+{% endblock %}
+
+{% block portal_content %}
+<div class="page-header">
+  <div>
+    <h1>Reports &amp; Analytics</h1>
+    <p>Live SQL reports using JOIN, COUNT(), SUM(), AVG(), GROUP BY, HAVING, and subqueries.</p>
+  </div>
+  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+    <a href="{{ url_for('reports.export_csv', type='category') }}" class="btn btn-secondary btn-sm">Category CSV</a>
+    <a href="{{ url_for('reports.export_csv', type='department') }}" class="btn btn-secondary btn-sm">Department CSV</a>
+    <a href="{{ url_for('reports.export_csv', type='programme') }}" class="btn btn-secondary btn-sm">Programme CSV</a>
+  </div>
+</div>
+
+<div class="kpi-strip">
+  <div class="kpi-cell">
+    <div class="kpi-label">Total Complaints</div>
+    <div class="kpi-value">{{ report.kpis.total }}</div>
+    <div class="kpi-meta">{{ report.kpis.resolved + report.kpis.closed }} resolved or closed</div>
+  </div>
+  <div class="kpi-cell">
+    <div class="kpi-label">Average Resolution</div>
+    <div class="kpi-value">{{ report.kpis.avg_resolution_hours }} hrs</div>
+    <div class="kpi-meta">SQL AVG() across resolved</div>
+  </div>
+  <div class="kpi-cell">
+    <div class="kpi-label">Active Submitters</div>
+    <div class="kpi-value">{{ report.submitters_count }} / {{ report.total_users }}</div>
+    <div class="kpi-meta">Users via SQL subquery</div>
+  </div>
+  <div class="kpi-cell">
+    <div class="kpi-label">Avg Rating</div>
+    <div class="kpi-value">{{ (report.kpis.avg_rating ~ ' / 5') if report.kpis.avg_rating is not none else '—' }}</div>
+    <div class="kpi-meta">{{ report.kpis.rated_count }} rated ticket{{ '' if report.kpis.rated_count == 1 else 's' }}</div>
+  </div>
+</div>
+
+<div class="charts-grid charts-grid-even">
+  <section class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title">Complaints by Category</h2>
+    </div>
+    <div class="panel-body">
+      <div class="chart-box">
+        <canvas id="categoryChart" aria-label="Category chart"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title">Monthly Trend</h2>
+    </div>
+    <div class="panel-body">
+      <div class="chart-box">
+        <canvas id="trendChart" aria-label="Trend chart"></canvas>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="charts-grid charts-grid-even">
+  <section class="panel">
+    <div class="panel-header">
+      <div>
+        <h2 class="panel-title">Breakdown by Category</h2>
+        <p class="panel-subtitle">LEFT JOIN + GROUP BY + SUM()</p>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Category</th>
+            <th class="text-right">Total</th>
+            <th class="text-right">Active</th>
+            <th class="text-right">Completed</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in report.by_category %}
+          <tr>
+            <td style="font-weight:500; color:var(--text-primary);">{{ row.category_name }}</td>
+            <td class="text-right tabular">{{ row.total }}</td>
+            <td class="text-right tabular">{{ row.active }}</td>
+            <td class="text-right tabular">{{ row.completed }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-header">
+      <div>
+        <h2 class="panel-title">Breakdown by Priority</h2>
+        <p class="panel-subtitle">GROUP BY priority level</p>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Priority</th>
+            <th class="text-right">Total</th>
+            <th class="text-right">Open</th>
+            <th class="text-right">Completed</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in report.by_priority %}
+          <tr>
+            <td>{{ priority_tag(row.priority) }}</td>
+            <td class="text-right tabular">{{ row.total }}</td>
+            <td class="text-right tabular">{{ row.open }}</td>
+            <td class="text-right tabular">{{ row.completed }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<section class="panel">
+  <div class="panel-header">
+    <div>
+      <h2 class="panel-title">Department-Wise Workload &amp; Resolution Time</h2>
+      <p class="panel-subtitle">LEFT JOIN departments &rarr; complaints with average resolution hours</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Department</th>
+          <th class="text-right">Assigned</th>
+          <th class="text-right">Completed</th>
+          <th class="text-right">Avg Resolution Time</th>
+          <th class="text-right">High Volume (&ge; 2)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% set busy_names = report.busy_departments | map(attribute='department_name') | list %}
+        {% for row in report.by_department %}
+        <tr>
+          <td style="font-weight:500; color:var(--text-primary);">{{ row.department_name }}</td>
+          <td class="text-right tabular">{{ row.total }}</td>
+          <td class="text-right tabular">{{ row.completed }}</td>
+          <td class="text-right tabular">{{ (row.avg_hours ~ ' hrs') if row.avg_hours is not none else '—' }}</td>
+          <td class="text-right">
+            {% if row.department_name in busy_names %}
+              <span class="badge badge-pending">Yes</span>
+            {% else %}
+              <span style="color:var(--text-light); font-size:0.8125rem;">No</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-header">
+    <div>
+      <h2 class="panel-title">Complaints by Branch / Programme ({{ report.by_programme|length }})</h2>
+      <p class="panel-subtitle">LEFT JOIN academic_programmes &rarr; users &rarr; complaints</p>
+    </div>
+    <a href="{{ url_for('reports.export_csv', type='programme') }}" class="btn btn-secondary btn-sm">Export Programme CSV</a>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Code</th>
+          <th>Programme / Branch</th>
+          <th>Level</th>
+          <th>Department</th>
+          <th class="text-right">Total</th>
+          <th class="text-right">Completed</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in report.by_programme %}
+        <tr>
+          <td class="mono" style="font-weight:600; color:var(--text-heading);">{{ row.programme_code }}</td>
+          <td style="font-weight:500; color:var(--text-primary);">{{ row.programme_name }}</td>
+          <td><span class="badge badge-role-admin">{{ row.academic_level }}</span></td>
+          <td class="mono text-muted">{{ row.department_code }}</td>
+          <td class="text-right tabular">{{ row.total }}</td>
+          <td class="text-right tabular">{{ row.completed }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script type="application/json" id="analyticsData">
+{{ {
+  "status_chart": report.status_chart,
+  "category_chart": report.category_chart,
+  "trend_chart": report.trend_chart
+} | tojson }}
+</script>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

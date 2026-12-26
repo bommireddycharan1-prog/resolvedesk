@@ -1,0 +1,138 @@
+{% extends "portal_base.html" %}
+{% from "_macros.html" import status_badge, priority_tag %}
+
+{% block title %}{{ target_user.full_name }} — User Details{% endblock %}
+{% block topbar_title %}User Details{% endblock %}
+
+{% block portal_content %}
+<div class="breadcrumb">
+  <a href="{{ url_for('admin.dashboard') }}">Admin Dashboard</a>
+  <span>/</span>
+  <a href="{{ url_for('admin.users') }}">Users</a>
+  <span>/</span>
+  <span>{{ target_user.full_name }}</span>
+</div>
+
+<div class="page-header">
+  <div style="display:flex; align-items:center; gap:14px;">
+    <span class="avatar" style="width:46px; height:46px; font-size:1rem;">{{ target_user.initials }}</span>
+    <div>
+      <h1>{{ target_user.full_name }}</h1>
+      <p>{{ target_user.email }} · Joined {{ target_user.created_at.strftime('%d %b %Y') }}</p>
+    </div>
+  </div>
+  {% if target_user.user_id != current_user.user_id %}
+  <form method="POST" action="{{ url_for('admin.toggle_user_active', user_id=target_user.user_id) }}"
+        data-confirm-title="{{ 'Deactivate account?' if target_user.is_active else 'Reactivate account?' }}"
+        data-confirm="{{ target_user.full_name }} will {{ 'lose sign-in access immediately.' if target_user.is_active else 'regain sign-in access.' }}"
+        data-confirm-button="{{ 'Deactivate' if target_user.is_active else 'Reactivate' }}"
+        data-confirm-style="{{ 'danger' if target_user.is_active else 'primary' }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn {{ 'btn-danger-outline' if target_user.is_active else 'btn-primary' }} btn-sm">
+      {{ 'Deactivate Account' if target_user.is_active else 'Reactivate Account' }}
+    </button>
+  </form>
+  {% endif %}
+</div>
+
+<div class="detail-grid">
+  <section class="panel">
+    <div class="panel-header">
+      <div>
+        <h2 class="panel-title">Complaint History</h2>
+        <p class="panel-subtitle">{{ complaints|length }} submitted complaint{{ '' if complaints|length == 1 else 's' }}</p>
+      </div>
+    </div>
+    {% if complaints %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Reference</th>
+            <th>Title</th>
+            <th>Category</th>
+            <th>Priority</th>
+            <th>Status</th>
+            <th>Submitted</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in complaints %}
+          <tr>
+            <td><a href="{{ url_for('admin.complaint_detail', complaint_id=c.complaint_id) }}" class="mono" style="font-size:0.8125rem;">{{ c.reference_number }}</a></td>
+            <td><a href="{{ url_for('admin.complaint_detail', complaint_id=c.complaint_id) }}" class="table-title-link">{{ c.title }}</a></td>
+            <td>{{ c.category.category_name if c.category else '—' }}</td>
+            <td>{{ priority_tag(c.priority) }}</td>
+            <td>{{ status_badge(c.status) }}</td>
+            <td class="tabular" style="font-size:0.8125rem; white-space:nowrap;">{{ c.created_at.strftime('%d %b %Y') }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <h3>No complaints submitted</h3>
+      <p>This account has not filed any complaints yet.</p>
+    </div>
+    {% endif %}
+  </section>
+
+  <aside class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title">Account Information</h2>
+    </div>
+    <div class="panel-body">
+      <div class="meta-list">
+        <div class="meta-item">
+          <span class="meta-label">Role</span>
+          <span class="meta-value"><span class="badge {{ 'badge-role-admin' if target_user.is_admin else 'badge-role-user' }}">{{ target_user.role }}</span></span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Status</span>
+          <span class="meta-value">{{ 'Active' if target_user.is_active else 'Deactivated' }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Email Verification</span>
+          <span class="meta-value">
+            {% if target_user.email_verified %}
+              <span class="badge badge-verified"><span class="badge-dot"></span>Verified</span>
+              {% if target_user.email_verified_at %}
+                <span class="table-sub tabular" style="margin-top:4px;">{{ target_user.email_verified_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+              {% endif %}
+            {% else %}
+              <span class="badge badge-unverified"><span class="badge-dot"></span>Pending Verification</span>
+              <form method="POST" action="{{ url_for('admin.verify_user_email', user_id=target_user.user_id) }}" style="margin-top:8px;"
+                    data-confirm-title="Verify account manually?"
+                    data-confirm="Confirm you have validated ownership of {{ target_user.email }} before granting access."
+                    data-confirm-button="Mark Verified"
+                    data-confirm-style="primary">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-secondary btn-sm">Verify Email</button>
+              </form>
+            {% endif %}
+          </span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Email</span>
+          <span class="meta-value">{{ target_user.email }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Phone</span>
+          <span class="meta-value tabular">{{ target_user.phone or 'Not provided' }}</span>
+        </div>
+        {% if target_user.department %}
+        <div class="meta-item">
+          <span class="meta-label">Department</span>
+          <span class="meta-value">{{ target_user.department.department_name }}</span>
+        </div>
+        {% endif %}
+        <div class="meta-item">
+          <span class="meta-label">Registered On</span>
+          <span class="meta-value tabular">{{ target_user.created_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+{% endblock %}
