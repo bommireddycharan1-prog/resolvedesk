@@ -108,7 +108,13 @@
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
     </svg>
-    <span class="chat-fab-count" id="chatFabCount" style="{{ 'display:none;' if not complaint.comments else '' }}">{{ complaint.comments|length }}</span>
+    {% set unread_ns = namespace(count=0) %}
+    {% for cm in complaint.comments %}
+      {% if cm.author_id != current_user.user_id and cm.seen_at is none and not (cm.body or '').startswith('__CALL__|') %}
+        {% set unread_ns.count = unread_ns.count + 1 %}
+      {% endif %}
+    {% endfor %}
+    <span class="chat-fab-count" id="chatFabCount" style="{{ 'display:none;' if unread_ns.count == 0 else '' }}">{{ unread_ns.count }}</span>
   </button>
 
   <section class="chat-drawer" id="chatDrawer" role="dialog" aria-label="Direct Complaint Chat" aria-hidden="true">
@@ -452,10 +458,14 @@
     }
 
     function renderMessages(messages) {
-      if (messages.length > 0) {
-        fabCount.textContent = String(messages.length);
+      const unreadCount = messages.filter(function (m) {
+        return !m.is_mine && !m.is_call_event && !m.is_seen;
+      }).length;
+      if (unreadCount > 0 && !drawer.classList.contains("is-open")) {
+        fabCount.textContent = String(unreadCount);
         fabCount.style.display = "inline-flex";
       } else {
+        fabCount.textContent = "0";
         fabCount.style.display = "none";
       }
       messagesById = {};
@@ -561,8 +571,11 @@
       drawer.classList.add("is-open");
       drawer.setAttribute("aria-hidden", "false");
       fab.style.display = "none";
+      fabCount.textContent = "0";
+      fabCount.style.display = "none";
       loadMessages();
-      if (!pollTimer) pollTimer = setInterval(loadMessages, 4000);
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(loadMessages, 4000);
       setTimeout(function () { textInput.focus(); }, 120);
     }
 
@@ -570,8 +583,12 @@
       drawer.classList.remove("is-open");
       drawer.setAttribute("aria-hidden", "true");
       fab.style.display = "inline-flex";
-      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(loadMessages, 6000);
     }
+
+    // Poll unread count in the background while drawer is closed
+    pollTimer = setInterval(loadMessages, 6000);
 
     fab.addEventListener("click", openDrawer);
     minBtn.addEventListener("click", closeDrawer);

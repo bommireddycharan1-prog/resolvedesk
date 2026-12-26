@@ -610,11 +610,22 @@ def test_chat_ist_time_and_whatsapp_actions(app, client):
         db.session.commit()
         cid, mid = c.complaint_id, seed_msg.comment_id
 
-    # Check IST formatting in chat API + Jinja filter on complaint details page
+    # Check unread badge count: student (sender) sees 0/hidden; faculty (unread recipient) sees 1; after mark_seen=1 faculty sees 0/hidden
+    client.post("/login", data={"email": "upgstu@sasi.ac.in", "password": "StuPass123"})
+    stu_html = client.get(f"/complaints/{cid}").data.decode("utf-8")
+    assert 'id="chatFabCount" style="display:none;">0</span>' in stu_html
+    client.post("/logout")
+
     client.post("/login", data={"email": "approvedfac@sasi.ac.in", "password": "FacPass123"})
-    msgs = client.get(f"/complaints/{cid}/chat/messages").get_json()["messages"]
+    fac_unread_html = client.get(f"/faculty/complaints/{cid}").data.decode("utf-8")
+    assert 'id="chatFabCount" style="">1</span>' in fac_unread_html
+
+    # Check IST formatting in chat API (mark_seen=1 clears unread count)
+    msgs = client.get(f"/complaints/{cid}/chat/messages?mark_seen=1").get_json()["messages"]
     assert msgs[0]["time"] == "26 Dec, 10:21 PM"
     assert msgs[0]["short_time"] == "10:21 PM"
+    fac_read_html = client.get(f"/faculty/complaints/{cid}").data.decode("utf-8")
+    assert 'id="chatFabCount" style="display:none;">0</span>' in fac_read_html
 
     # Faculty reacts 👍, pins, and replies to student's message
     r1 = client.post(f"/complaints/{cid}/chat/messages/{mid}/react", json={"emoji": "👍"})
