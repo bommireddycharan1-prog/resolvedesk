@@ -123,7 +123,7 @@
         <div class="chat-drawer-title">
           Direct Chat &middot; <span class="mono">{{ complaint.reference_number }}</span>
         </div>
-        <div class="chat-drawer-sub">
+        <div class="chat-drawer-sub" id="chatDrawerSub">
           {% if complaint.is_anonymous and current_user.is_faculty %}
             Anonymous Student &middot; Cleared on completion
           {% elif complaint.is_anonymous %}
@@ -208,6 +208,13 @@
       <div class="chat-empty">Loading chat...</div>
     </div>
 
+    <div class="chat-typing-row" id="chatTypingRow" style="display:none;" aria-live="polite">
+      <div class="chat-typing-bubble">
+        <span class="chat-typing-name">{{ chat_peer_name }}</span>
+        <span class="chat-typing-dots" aria-label="typing"><i></i><i></i><i></i></span>
+      </div>
+    </div>
+
     <div class="chat-msg-menu" id="chatMsgMenu" style="display:none;" role="menu">
       <div class="chat-react-bar" id="chatReactBar">
         <button type="button" data-emoji="👍" aria-label="Thumbs up">👍</button>
@@ -279,6 +286,35 @@
     const maxBtn = document.getElementById("chatMaxBtn");
     const closeBtn = document.getElementById("chatCloseBtn");
     const listEl = document.getElementById("chatMessages");
+    const drawerSub = document.getElementById("chatDrawerSub");
+    const defaultDrawerSub = drawerSub ? drawerSub.textContent.trim() : "";
+    const typingRow = document.getElementById("chatTypingRow");
+    const typingUrl = url.replace(/\/messages$/, "/typing");
+    let lastTypingSentAt = 0;
+    let typingStopTimer = null;
+
+    function sendTypingState(isTyping) {
+      if (isTyping) {
+        const nowMs = Date.now();
+        if (nowMs - lastTypingSentAt < 1800) return;
+        lastTypingSentAt = nowMs;
+      } else {
+        lastTypingSentAt = 0;
+      }
+      fetch(typingUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": csrf },
+        body: JSON.stringify({ is_typing: Boolean(isTyping) }),
+      }).catch(function () {});
+    }
+
+    function updatePeerTyping(isTyping) {
+      if (typingRow) typingRow.style.display = isTyping ? "flex" : "none";
+      if (drawerSub) {
+        drawerSub.textContent = isTyping ? "typing..." : defaultDrawerSub;
+        drawerSub.classList.toggle("is-typing", Boolean(isTyping));
+      }
+    }
     const pinBanner = document.getElementById("chatPinBanner");
     const pinJump = document.getElementById("chatPinJump");
     const pinText = document.getElementById("chatPinText");
@@ -611,6 +647,7 @@
           return;
         }
         renderMessages(data.messages || []);
+        updatePeerTyping(Boolean(data.peer_typing));
       } catch (e) {}
     }
 
@@ -622,7 +659,7 @@
       fabCount.style.display = "none";
       loadMessages();
       if (pollTimer) clearInterval(pollTimer);
-      pollTimer = setInterval(loadMessages, 4000);
+      pollTimer = setInterval(loadMessages, 2000);
       setTimeout(function () { textInput.focus(); }, 120);
     }
 
@@ -630,9 +667,27 @@
       drawer.classList.remove("is-open");
       drawer.setAttribute("aria-hidden", "true");
       fab.style.display = "inline-flex";
+      sendTypingState(false);
+      updatePeerTyping(false);
       if (pollTimer) clearInterval(pollTimer);
       pollTimer = setInterval(loadMessages, 6000);
     }
+
+    textInput.addEventListener("input", function () {
+      if (typingStopTimer) clearTimeout(typingStopTimer);
+      if (textInput.value.trim().length > 0) {
+        sendTypingState(true);
+        typingStopTimer = setTimeout(function () {
+          sendTypingState(false);
+        }, 3000);
+      } else {
+        sendTypingState(false);
+      }
+    });
+    textInput.addEventListener("blur", function () {
+      if (typingStopTimer) clearTimeout(typingStopTimer);
+      sendTypingState(false);
+    });
 
     // Poll unread count in the background while drawer is closed
     pollTimer = setInterval(loadMessages, 6000);
@@ -701,6 +756,7 @@
           imgInput.value = "";
           imgChip.style.display = "none";
           setReplyTarget(null);
+          sendTypingState(false);
           await loadMessages();
         }
       } catch (err) {

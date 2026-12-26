@@ -550,9 +550,14 @@ def chat_messages(complaint_id: int):
             .order_by(ComplaintComment.created_at.asc(), ComplaintComment.comment_id.asc())
             .all()
         )
+        now_check = _utcnow_naive()
+        is_student_viewer = current_user.user_id == complaint.user_id
+        peer_ts = complaint.faculty_typing_at if is_student_viewer else complaint.student_typing_at
+        peer_typing = bool(peer_ts and (now_check - peer_ts).total_seconds() <= 4.5)
         return jsonify(
             {
                 "is_completed": is_completed,
+                "peer_typing": peer_typing,
                 "messages": [_serialize_chat_message(m, complaint, current_user) for m in msgs],
             }
         )
@@ -592,9 +597,36 @@ def chat_messages(complaint_id: int):
         reply_to_id=reply_to_id,
     )
     db.session.add(msg)
+    if current_user.user_id == complaint.user_id:
+        complaint.student_typing_at = None
+    else:
+        complaint.faculty_typing_at = None
     db.session.commit()
     notify_comment_added(complaint, current_user)
     return jsonify({"message": _serialize_chat_message(msg, complaint, current_user)}), 201
+
+
+@complaints_bp.route("/<int:complaint_id>/chat/typing", methods=["POST"])
+@user_required
+def chat_typing(complaint_id: int):
+    """Update the caller's live typing timestamp for Instagram/WhatsApp-style dots."""
+    complaint = db.session.get(Complaint, complaint_id)
+    if complaint is None:
+        abort(404)
+    if not _can_chat_in_complaint(complaint, current_user):
+        abort(403)
+    if complaint.status in ("Resolved", "Closed"):
+        return jsonify({"ok": False}), 400
+
+    data = request.get_json(silent=True) or {}
+    is_typing = bool(data.get("is_typing", False))
+    stamp = _utcnow_naive() if is_typing else None
+    if current_user.user_id == complaint.user_id:
+        complaint.student_typing_at = stamp
+    else:
+        complaint.faculty_typing_at = stamp
+    db.session.commit()
+    return jsonify({"ok": True})
 
 
 @complaints_bp.route("/<int:complaint_id>/chat/messages/<int:comment_id>/react", methods=["POST"])

@@ -682,3 +682,19 @@ def test_chat_ist_time_and_whatsapp_actions(app, client):
     assert msgs_after[1]["is_deleted"] is True
     assert msgs_after[1]["body"] == ""
 
+    # Typing indicator: faculty types -> student sees peer_typing=True; faculty stops -> False
+    assert client.post(f"/complaints/{cid}/chat/typing", json={"is_typing": True}).status_code == 200
+    client.post("/logout")
+
+    client.post("/login", data={"email": "upgstu@sasi.ac.in", "password": "StuPass123"})
+    stu_typing_poll = client.get(f"/complaints/{cid}/chat/messages").get_json()
+    assert stu_typing_poll["peer_typing"] is True
+    client.post("/logout")
+
+    client.post("/login", data={"email": "approvedfac@sasi.ac.in", "password": "FacPass123"})
+    assert client.post(f"/complaints/{cid}/chat/typing", json={"is_typing": False}).status_code == 200
+    client.post("/logout")
+
+    client.post("/login", data={"email": "upgstu@sasi.ac.in", "password": "StuPass123"})
+    assert client.get(f"/complaints/{cid}/chat/messages").get_json()["peer_typing"] is False
+

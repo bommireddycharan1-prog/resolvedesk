@@ -78,6 +78,8 @@ class Complaint(db.Model):
     updated_at = db.Column(db.DateTime, nullable=False, default=_utcnow, onupdate=_utcnow)
     resolved_at = db.Column(db.DateTime, nullable=True)
     closed_at = db.Column(db.DateTime, nullable=True)
+    student_typing_at = db.Column(db.DateTime, nullable=True)
+    faculty_typing_at = db.Column(db.DateTime, nullable=True)
 
     # Relationships
     user = db.relationship("User", foreign_keys=[user_id], back_populates="complaints")
