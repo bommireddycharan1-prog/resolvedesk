@@ -28,6 +28,7 @@
   const accountInput = document.getElementById("umeAccountId");
   const apiKeyInput = document.getElementById("umeApiKey");
   const keyStatus = document.getElementById("umeKeyStatus");
+  const selectedModelVal = document.getElementById("umeSelectedModelValue");
   const modelSel = document.getElementById("umeModel");
   const modelSearch = document.getElementById("umeModelSearch");
   const filterAllBtn = document.getElementById("umeFilterAll");
@@ -138,6 +139,12 @@
     if (filterChatBtn) filterChatBtn.textContent = "Chat (" + chat + ")";
   }
 
+  function updateSelectedModelDisplay(modelId) {
+    if (!selectedModelVal) return;
+    const val = (modelId || "").trim();
+    selectedModelVal.textContent = val || "None selected yet";
+  }
+
   function renderFilteredModels(preferredId) {
     const query = (modelSearch ? modelSearch.value : "").trim().toLowerCase();
     const currentSelection = preferredId || modelSel.value || savedModel;
@@ -151,6 +158,7 @@
       opt.textContent = "Enter API key & click Load Models";
       modelSel.appendChild(opt);
       modelSel.disabled = true;
+      updateSelectedModelDisplay(savedHasKey && providerSel.value === savedProvider ? savedModel : "");
       return;
     }
 
@@ -171,6 +179,7 @@
       opt.textContent = "No models match this filter";
       modelSel.appendChild(opt);
       modelSel.disabled = true;
+      updateSelectedModelDisplay(savedHasKey && providerSel.value === savedProvider ? savedModel : "");
       return;
     }
 
@@ -185,6 +194,7 @@
     if (!modelSel.value && filtered.length) {
       modelSel.selectedIndex = 0;
     }
+    updateSelectedModelDisplay(modelSel.value || savedModel);
   }
 
   async function loadModelsForKey(silent) {
@@ -484,7 +494,6 @@
     } finally {
       busy = false;
       sendBtn.disabled = false;
-      composerInput.focus();
     }
   }
 
@@ -530,7 +539,6 @@
         recording = false;
         micBtn.classList.remove("is-recording");
         micBtn.title = "Voice input";
-        composerInput.focus();
       };
       try {
         recognition.start();
@@ -550,7 +558,6 @@
       setSettingsView(false); // Always open in Chat view; settings ONLY open when user clicks Key icon
       renderWelcome();
       fetchSettings();
-      setTimeout(function () { composerInput.focus(); }, 100);
     }
   });
 
@@ -596,6 +603,15 @@
   if (modelSearch) {
     modelSearch.addEventListener("input", function () {
       renderFilteredModels("");
+    });
+  }
+
+  if (modelSel) {
+    modelSel.addEventListener("change", function () {
+      if (modelSel.value) {
+        savedModel = modelSel.value;
+      }
+      updateSelectedModelDisplay(modelSel.value);
     });
   }
 
