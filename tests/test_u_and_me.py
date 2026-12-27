@@ -126,3 +126,34 @@ def test_draft_extraction_and_chat_endpoint(client, app):
         body = res.get_json()
         assert body["draft"]["title"] == "Broken projector in seminar hall"
         assert body["draft"]["category_id"] == cats[0]["id"]
+
+
+def test_models_require_key_and_nvidia_returns_all_categorized(client, app):
+    with app.app_context():
+        dept = Department.query.first()
+        _make_user("nvidia_student@sasi.ac.in", role="USER", dept_id=dept.department_id)
+
+    _login(client, "nvidia_student@sasi.ac.in")
+
+    # Without a key, no models are returned directly
+    empty = client.post("/assistant/models", json={"provider": "nvidia", "api_key": ""}).get_json()
+    assert empty["models"] == []
+    assert empty["source"] == "none"
+
+    # With a key, ALL NVIDIA models are returned and categorized into vision/chat
+    mock_nvidia_resp = {
+        "data": [
+            {"id": "nvidia/llama-3.1-nemotron-70b-instruct"},
+            {"id": "meta/llama-3.2-11b-vision-instruct"},
+            {"id": "custom/any-new-model-v2"},
+            {"id": "microsoft/phi-4-multimodal-instruct"},
+        ]
+    }
+    with patch("app.services.ai_assistant_service._http_json", return_value=mock_nvidia_resp):
+        res = client.post("/assistant/models", json={"provider": "nvidia", "api_key": "nvapi-testkey12345"})
+        assert res.status_code == 200
+        body = res.get_json()
+        assert body["source"] == "live"
+        assert body["counts"] == {"all": 4, "vision": 2, "chat": 2}
+        ids = {m["id"] for m in body["models"]}
+        assert "custom/any-new-model-v2" in ids

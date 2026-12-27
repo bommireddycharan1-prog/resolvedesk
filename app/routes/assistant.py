@@ -56,7 +56,7 @@ def get_settings():
             "provider": provider,
             "has_key": bool(raw_key),
             "masked_key": mask_api_key(raw_key),
-            "model": model or ALLOWED_PROVIDERS[provider]["default_model"],
+            "model": model if raw_key else "",
             "account_id": account_id,
             "providers": [
                 {
@@ -68,7 +68,6 @@ def get_settings():
                 }
                 for pid, meta in ALLOWED_PROVIDERS.items()
             ],
-            "default_models": FALLBACK_MODELS,
         }
     )
 

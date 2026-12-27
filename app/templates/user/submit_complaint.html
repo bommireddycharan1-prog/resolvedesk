@@ -324,7 +324,15 @@
   </header>
 
   <div class="ume-settings" id="umeSettings">
-    <div class="ume-settings-row">
+    <div class="ume-settings-head">
+      <div>
+        <div class="ume-settings-title">AI Provider &amp; API Key</div>
+        <div class="ume-settings-sub">Your key is encrypted and private to your student account.</div>
+      </div>
+      <button type="button" class="btn btn-secondary btn-sm" id="umeBackToChatBtn" data-no-loader>Back to Chat</button>
+    </div>
+
+    <div class="ume-settings-body">
       <div class="ume-field">
         <label for="umeProvider">AI Provider</label>
         <select id="umeProvider">
@@ -335,59 +343,79 @@
           <option value="groq">Groq</option>
         </select>
       </div>
+
+      <div class="ume-field" id="umeAccountGroup" style="display:none;">
+        <label for="umeAccountId">Cloudflare Account ID</label>
+        <input type="text" id="umeAccountId" placeholder="32-char Cloudflare Account ID" autocomplete="off">
+      </div>
+
       <div class="ume-field">
         <label for="umeApiKey">Your API Key</label>
         <input type="password" id="umeApiKey" placeholder="Enter your own key" autocomplete="off">
+        <span class="ume-key-status" id="umeKeyStatus">No API key saved yet</span>
       </div>
-    </div>
 
-    <div class="ume-field" id="umeAccountGroup" style="display:none;">
-      <label for="umeAccountId">Cloudflare Account ID</label>
-      <input type="text" id="umeAccountId" placeholder="32-char Cloudflare Account ID" autocomplete="off">
-    </div>
+      <div class="ume-field">
+        <div class="ume-label-row">
+          <label for="umeModel">Accessible Models</label>
+          <button type="button" class="btn btn-secondary btn-sm" id="umeLoadModelsBtn" data-no-loader>Load Models</button>
+        </div>
 
-    <div class="ume-field">
-      <label for="umeModel">Model (Free / Accessible on Your Key)</label>
-      <div class="ume-model-row">
-        <select id="umeModel"></select>
-        <button type="button" class="btn btn-secondary btn-sm" id="umeLoadModelsBtn" data-no-loader>Load</button>
+        <div class="ume-filter-bar" role="group" aria-label="Filter models">
+          <button type="button" class="ume-filter-chip is-active" data-ume-filter="all" id="umeFilterAll">All (0)</button>
+          <button type="button" class="ume-filter-chip" data-ume-filter="vision" id="umeFilterVision">Vision (0)</button>
+          <button type="button" class="ume-filter-chip" data-ume-filter="chat" id="umeFilterChat">Chat (0)</button>
+        </div>
+
+        <input type="search" id="umeModelSearch" class="ume-model-search" placeholder="Search loaded models..." autocomplete="off">
+        <select id="umeModel" size="6" class="ume-model-select" disabled>
+          <option value="">Enter API key &amp; click Load Models</option>
+        </select>
       </div>
+
+      <div class="ume-settings-msg" id="umeSettingsMsg"></div>
     </div>
 
     <div class="ume-settings-footer">
-      <span class="ume-key-status" id="umeKeyStatus">No API key saved yet</span>
-      <div style="display:flex; gap:6px;">
-        <button type="button" class="btn btn-secondary btn-sm" id="umeClearKeyBtn" style="display:none;" data-no-loader>Clear</button>
-        <button type="button" class="btn btn-primary btn-sm" id="umeSaveSettingsBtn" data-no-loader>Save</button>
-      </div>
+      <button type="button" class="btn btn-secondary btn-sm" id="umeClearKeyBtn" style="display:none;" data-no-loader>Clear Key</button>
+      <button type="button" class="btn btn-primary btn-sm" id="umeSaveSettingsBtn" data-no-loader style="margin-left:auto;">Save Settings</button>
     </div>
-    <div class="ume-settings-msg" id="umeSettingsMsg"></div>
   </div>
 
-  <div class="ume-messages" id="umeMessages" aria-live="polite"></div>
+  <div class="ume-chat-view" id="umeChatView">
+    <div class="ume-messages" id="umeMessages" aria-live="polite"></div>
 
-  <div class="ume-attach-preview" id="umeAttachPreview">
-    <img id="umeAttachThumb" src="" alt="Preview">
-    <span id="umeAttachName" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
-    <button type="button" class="ume-attach-remove" id="umeAttachRemove" aria-label="Remove image">&times;</button>
-  </div>
+    <div class="ume-attach-preview" id="umeAttachPreview">
+      <img id="umeAttachThumb" src="" alt="Preview">
+      <span id="umeAttachName" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
+      <button type="button" class="ume-attach-remove" id="umeAttachRemove" aria-label="Remove image">&times;</button>
+    </div>
 
-  <div class="ume-composer">
-    <input type="file" id="umeImageInput" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
-    <button type="button" class="ume-compose-btn" id="umeImageBtn" title="Attach image for analysis" aria-label="Attach image">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
-        <circle cx="8.5" cy="8.5" r="1.5"/>
-        <polyline points="21 15 16 10 5 21"/>
-      </svg>
-    </button>
-    <textarea class="ume-compose-input" id="umeInput" rows="1" placeholder="Ask anything or describe your issue..."></textarea>
-    <button type="button" class="ume-compose-btn ume-compose-btn--send" id="umeSendBtn" title="Send" aria-label="Send message">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <line x1="22" y1="2" x2="11" y2="13"/>
-        <polygon points="22 2 15 22 11 13 2 9 22 2"/>
-      </svg>
-    </button>
+    <div class="ume-composer">
+      <input type="file" id="umeImageInput" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+      <button type="button" class="ume-compose-btn" id="umeImageBtn" title="Attach image for analysis" aria-label="Attach image">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+          <circle cx="8.5" cy="8.5" r="1.5"/>
+          <polyline points="21 15 16 10 5 21"/>
+        </svg>
+      </button>
+      <button type="button" class="ume-compose-btn ume-mic-btn" id="umeMicBtn" title="Voice input" aria-label="Start voice input">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+          <line x1="12" y1="19" x2="12" y2="23"/>
+          <line x1="8" y1="23" x2="16" y2="23"/>
+        </svg>
+      </button>
+      <textarea class="ume-compose-input" id="umeInput" rows="1" placeholder="Ask, speak, or describe your issue..."></textarea>
+      <button type="button" class="ume-compose-btn ume-compose-btn--send" id="umeSendBtn" title="Send" aria-label="Send message">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="22" y1="2" x2="11" y2="13"/>
+          <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+        </svg>
+      </button>
+    </div>
   </div>
 </section>
 <script src="{{ url_for('static', filename='js/u_and_me.js') }}"></script>

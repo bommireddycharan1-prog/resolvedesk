@@ -182,142 +182,179 @@ def _http_json(
 
 def _looks_vision(model_id: str) -> bool:
     m = model_id.lower()
-    return any(tok in m for tok in ("vision", "4o", "4.1", "gemini", "gemma-3", "llama-4", "vl", "pixtral", "llava"))
+    return any(
+        tok in m
+        for tok in (
+            "vision",
+            "vl",
+            "vlm",
+            "multimodal",
+            "pixtral",
+            "llava",
+            "internvl",
+            "cogvlm",
+            "phi-3.5-vision",
+            "phi-4-multimodal",
+            "neva",
+            "vila",
+            "kosmos",
+            "fuyu",
+            "4o",
+            "4.1",
+            "gemini",
+            "gemma-3",
+            "llama-4",
+            "qvq",
+            "molmo",
+            "idefics",
+        )
+    )
 
 
 def list_accessible_models(provider: str, api_key: str, account_id: str = "") -> dict:
-    """Query the provider's model list with the student's API key.
+    """Query the provider's live model list using ONLY the student's API key.
 
-    Prioritizes free / lightweight / vision-capable models accessible on the key.
+    Returns ALL accessible models (no small cap) categorized into 'vision' or 'chat'.
+    When no API key is provided, returns an empty list so models are strictly key-based.
     """
     if provider not in ALLOWED_PROVIDERS:
         raise AiAssistantError("Unsupported AI provider.")
     if not api_key:
         return {
-            "models": FALLBACK_MODELS[provider],
-            "source": "fallback",
-            "message": "Enter your API key and click Load Models to verify models accessible on your key.",
+            "models": [],
+            "source": "none",
+            "message": "Enter your API key and click Load to see models accessible on your key.",
         }
 
     models: list[dict] = []
+    seen_ids: set[str] = set()
+
+    def _add(mid: str, label: str, vision: bool, free: bool = True) -> None:
+        if not mid or mid in seen_ids:
+            return
+        seen_ids.add(mid)
+        models.append(
+            {
+                "id": mid,
+                "label": label,
+                "vision": vision,
+                "category": "vision" if vision else "chat",
+                "free": free,
+            }
+        )
+
     try:
         if provider == "gemini":
             url = f"https://generativelanguage.googleapis.com/v1beta/models?key={urllib.parse.quote(api_key)}"
-            data = _http_json(url, timeout=15)
+            data = _http_json(url, timeout=20)
             for item in data.get("models") or []:
                 methods = item.get("supportedGenerationMethods") or []
                 if "generateContent" not in methods:
                     continue
-                raw_name = item.get("name", "")
-                mid = raw_name.removeprefix("models/")
+                mid = str(item.get("name") or "").removeprefix("models/")
                 lower = mid.lower()
-                if any(skip in lower for skip in ("embedding", "imagen", "veo", "aqa", "tts", "audio")):
+                if any(skip in lower for skip in ("embedding", "imagen", "veo", "aqa", "tts")):
                     continue
                 is_free = any(f in lower for f in ("flash", "lite", "gemma"))
-                if not is_free and "pro" not in lower:
-                    continue
                 display = item.get("displayName") or mid
-                tag = "Free · Vision" if is_free else "Check quota"
-                models.append({"id": mid, "label": f"{display} ({tag})", "vision": True, "free": is_free})
+                tag = "Vision · Free" if is_free else "Vision"
+                _add(mid, f"{display} ({tag})", True, is_free)
             models.sort(key=lambda m: (not m["free"], "2.5" not in m["id"], "2.0" not in m["id"], m["id"]))
 
         elif provider == "groq":
             data = _http_json(
                 "https://api.groq.com/openai/v1/models",
                 headers={"Authorization": f"Bearer {api_key}"},
-                timeout=15,
+                timeout=20,
             )
             for item in data.get("data") or []:
                 mid = str(item.get("id") or "")
                 lower = mid.lower()
-                if not mid or any(skip in lower for skip in ("whisper", "tts", "guard", "embed", "playai")):
+                if any(skip in lower for skip in ("whisper", "tts", "playai", "guard", "embed")):
                     continue
                 vis = _looks_vision(mid)
-                tag = "Free · Vision" if vis else "Free"
-                models.append({"id": mid, "label": f"{mid} ({tag})", "vision": vis, "free": True})
-            models.sort(key=lambda m: (not m["vision"], "llama-3.3" not in m["id"], "llama-3.1-8b" not in m["id"], m["id"]))
+                tag = "Vision · Free" if vis else "Chat · Free"
+                _add(mid, f"{mid} ({tag})", vis, True)
+            models.sort(key=lambda m: (not m["vision"], m["id"]))
 
         elif provider == "openai":
             data = _http_json(
                 "https://api.openai.com/v1/models",
                 headers={"Authorization": f"Bearer {api_key}"},
-                timeout=15,
+                timeout=20,
             )
             for item in data.get("data") or []:
                 mid = str(item.get("id") or "")
                 lower = mid.lower()
-                if not any(lower.startswith(p) for p in ("gpt-4o", "gpt-4.1", "gpt-3.5-turbo", "o3-mini", "o4-mini")):
+                if any(skip in lower for skip in ("embedding", "whisper", "tts", "dall-e", "moderation", "audio", "realtime", "transcribe")):
                     continue
-                if any(skip in lower for skip in ("audio", "realtime", "transcribe", "tts", "search", "image")):
+                if not any(k in lower for k in ("gpt-", "o1", "o3", "o4", "chatgpt")):
                     continue
                 vis = _looks_vision(mid)
                 is_light = any(k in lower for k in ("mini", "nano", "3.5-turbo"))
-                tag = "Vision" if vis else "Text"
-                if is_light:
-                    tag = f"Low-cost · {tag}"
-                models.append({"id": mid, "label": f"{mid} ({tag})", "vision": vis, "free": is_light})
+                tag = ("Vision" if vis else "Chat") + (" · Low-cost" if is_light else "")
+                _add(mid, f"{mid} ({tag})", vis, is_light)
             models.sort(key=lambda m: (not m["free"], not m["vision"], m["id"]))
 
         elif provider == "nvidia":
+            # Return ALL models accessible with the student's NVIDIA key (no narrow whitelist!)
             data = _http_json(
                 "https://integrate.api.nvidia.com/v1/models",
                 headers={"Authorization": f"Bearer {api_key}"},
-                timeout=15,
+                timeout=25,
             )
             for item in data.get("data") or []:
-                mid = str(item.get("id") or "")
-                lower = mid.lower()
-                if not mid or any(skip in lower for skip in ("embed", "rerank", "reward", "guard", "parse", "ocr", "deplot")):
+                mid = str(item.get("id") or "").strip()
+                if not mid:
                     continue
                 vis = _looks_vision(mid)
-                is_pref = any(p in lower for p in ("llama-3.2-11b-vision", "llama-3.2-90b-vision", "llama-3.1-8b", "llama-3.3-70b", "nemotron", "gemma", "mistral"))
-                if not is_pref:
-                    continue
-                tag = "Free tier · Vision" if vis else "Free tier"
-                models.append({"id": mid, "label": f"{mid} ({tag})", "vision": vis, "free": True})
-            models.sort(key=lambda m: (not m["vision"], m["id"]))
+                tag = "Vision" if vis else "Chat"
+                _add(mid, f"{mid} ({tag})", vis, True)
+            models.sort(key=lambda m: (not m["vision"], m["id"].lower()))
 
         elif provider == "cloudflare":
             acct = (account_id or "").strip()
             if not acct:
                 return {
-                    "models": FALLBACK_MODELS["cloudflare"],
-                    "source": "fallback",
-                    "message": "Enter your Cloudflare Account ID to load live models, or pick one of the free defaults below.",
+                    "models": [],
+                    "source": "error",
+                    "message": "Enter your Cloudflare Account ID along with your API token, then click Load.",
                 }
-            url = f"https://api.cloudflare.com/client/v4/accounts/{urllib.parse.quote(acct)}/ai/models/search?task=Text+Generation"
-            data = _http_json(url, headers={"Authorization": f"Bearer {api_key}"}, timeout=15)
-            for item in data.get("result") or []:
-                mid = str(item.get("name") or "")
-                if not mid.startswith("@cf/"):
-                    continue
-                vis = _looks_vision(mid)
-                tag = "Free · Vision" if vis else "Free"
-                models.append({"id": mid, "label": f"{mid} ({tag})", "vision": vis, "free": True})
-            # Ensure our vision default is always present if Cloudflare search filters it under a different task
-            if not any("vision" in m["id"].lower() for m in models):
-                models.insert(0, FALLBACK_MODELS["cloudflare"][0])
-            models.sort(key=lambda m: (not m["vision"], m["id"]))
+            # Fetch all pages/items of Cloudflare Workers AI models accessible on this account
+            for task_query in ("Text+Generation", "Image-to-Text"):
+                url = f"https://api.cloudflare.com/client/v4/accounts/{urllib.parse.quote(acct)}/ai/models/search?per_page=100&task={task_query}"
+                data = _http_json(url, headers={"Authorization": f"Bearer {api_key}"}, timeout=20)
+                for item in data.get("result") or []:
+                    mid = str(item.get("name") or "").strip()
+                    if not mid.startswith("@cf/"):
+                        continue
+                    vis = task_query == "Image-to-Text" or _looks_vision(mid)
+                    tag = "Vision · Free" if vis else "Chat · Free"
+                    _add(mid, f"{mid} ({tag})", vis, True)
+            models.sort(key=lambda m: (not m["vision"], m["id"].lower()))
 
     except AiAssistantError as exc:
         logger.warning("Model discovery failed for %s: %s", provider, exc)
         return {
-            "models": FALLBACK_MODELS[provider],
-            "source": "fallback",
-            "message": f"Could not fetch live models: {exc} Showing free/recommended defaults.",
+            "models": [],
+            "source": "error",
+            "message": str(exc),
         }
 
     if not models:
         return {
-            "models": FALLBACK_MODELS[provider],
-            "source": "fallback",
-            "message": "No matching chat models returned; showing recommended free defaults.",
+            "models": [],
+            "source": "live",
+            "message": "No accessible models were returned for this API key.",
         }
 
+    vis_count = sum(1 for m in models if m["vision"])
+    chat_count = len(models) - vis_count
     return {
-        "models": models[:60],
+        "models": models,
         "source": "live",
-        "message": f"Loaded {min(len(models), 60)} accessible models for your key.",
+        "counts": {"all": len(models), "vision": vis_count, "chat": chat_count},
+        "message": f"Loaded {len(models)} models ({vis_count} Vision, {chat_count} Chat).",
     }
 
 
