@@ -15,6 +15,7 @@ from app.models.complaint_call import ComplaintCallSession, ComplaintCallIce
 from app.models.notification import Notification
 from app.models.push_subscription import PushSubscription
 from app.models.admin_audit_log import AdminAuditLog
+from app.models.user_ai_setting import UserAiSetting
 
 __all__ = [
     "Department",
@@ -35,6 +36,7 @@ __all__ = [
     "Notification",
     "PushSubscription",
     "AdminAuditLog",
+    "UserAiSetting",
     "PRIORITIES",
     "STATUSES",
     "ALLOWED_TRANSITIONS",

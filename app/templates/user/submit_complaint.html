@@ -4,6 +4,13 @@
 {% block topbar_title %}Submit Complaint{% endblock %}
 {% block topbar_actions %}{% endblock %}
 
+{% block extra_css %}
+{{ super() }}
+{% if not current_user.is_admin and not current_user.is_faculty %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/u_and_me.css') }}">
+{% endif %}
+{% endblock %}
+
 {% block portal_content %}
 <div class="breadcrumb">
   <a href="{{ url_for('user.dashboard') }}">Dashboard</a>
@@ -267,4 +274,122 @@
     syncButton();
   })();
 </script>
+
+{% if not current_user.is_admin and not current_user.is_faculty %}
+<!-- U & ME: Student-Only Floating AI Assistant (ephemeral chat, per-student API key) -->
+<button type="button" class="ume-bubble" id="umeBubble" aria-label="Open U & ME Assistant" aria-expanded="false" aria-controls="umePanel">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <line x1="12" y1="2" x2="12" y2="5"/>
+    <circle cx="12" cy="2" r="1" fill="currentColor" stroke="none"/>
+    <rect x="4" y="6" width="16" height="12" rx="4"/>
+    <circle cx="9.2" cy="11.5" r="1.3" fill="currentColor" stroke="none"/>
+    <circle cx="14.8" cy="11.5" r="1.3" fill="currentColor" stroke="none"/>
+    <path d="M9.5 15c.8.8 4.2.8 5 0"/>
+    <path d="M2 11v2"/>
+    <path d="M22 11v2"/>
+  </svg>
+  <span class="ume-bubble-badge" aria-hidden="true"></span>
+</button>
+<span class="ume-bubble-tooltip" aria-hidden="true">U &amp; ME Assistant</span>
+
+<section class="ume-panel" id="umePanel" aria-label="U & ME Student Assistant">
+  <header class="ume-header">
+    <div class="ume-header-left">
+      <div class="ume-avatar" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="12" y1="2" x2="12" y2="5"/>
+          <rect x="4" y="6" width="16" height="12" rx="4"/>
+          <circle cx="9.2" cy="11.5" r="1.3" fill="currentColor" stroke="none"/>
+          <circle cx="14.8" cy="11.5" r="1.3" fill="currentColor" stroke="none"/>
+          <path d="M9.5 15c.8.8 4.2.8 5 0"/>
+        </svg>
+      </div>
+      <div style="min-width:0;">
+        <div class="ume-title">U &amp; ME</div>
+        <div class="ume-subtitle" id="umeProviderBadge">Private Assistant · Clears on exit</div>
+      </div>
+    </div>
+    <div class="ume-header-actions">
+      <button type="button" class="ume-icon-btn" id="umeSettingsToggle" title="AI Provider &amp; API Key" aria-label="AI Provider and API Key Settings">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="7.5" cy="15.5" r="5.5"/>
+          <path d="M21 2l-9.6 9.6"/>
+          <path d="M15.5 7.5l3 3L22 7l-3-3"/>
+        </svg>
+      </button>
+      <button type="button" class="ume-icon-btn" id="umeCloseBtn" title="Close" aria-label="Close U & ME">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="ume-settings" id="umeSettings">
+    <div class="ume-settings-row">
+      <div class="ume-field">
+        <label for="umeProvider">AI Provider</label>
+        <select id="umeProvider">
+          <option value="openai">OpenAI</option>
+          <option value="gemini" selected>Gemini</option>
+          <option value="nvidia">NVIDIA</option>
+          <option value="cloudflare">Cloudflare</option>
+          <option value="groq">Groq</option>
+        </select>
+      </div>
+      <div class="ume-field">
+        <label for="umeApiKey">Your API Key</label>
+        <input type="password" id="umeApiKey" placeholder="Enter your own key" autocomplete="off">
+      </div>
+    </div>
+
+    <div class="ume-field" id="umeAccountGroup" style="display:none;">
+      <label for="umeAccountId">Cloudflare Account ID</label>
+      <input type="text" id="umeAccountId" placeholder="32-char Cloudflare Account ID" autocomplete="off">
+    </div>
+
+    <div class="ume-field">
+      <label for="umeModel">Model (Free / Accessible on Your Key)</label>
+      <div class="ume-model-row">
+        <select id="umeModel"></select>
+        <button type="button" class="btn btn-secondary btn-sm" id="umeLoadModelsBtn" data-no-loader>Load</button>
+      </div>
+    </div>
+
+    <div class="ume-settings-footer">
+      <span class="ume-key-status" id="umeKeyStatus">No API key saved yet</span>
+      <div style="display:flex; gap:6px;">
+        <button type="button" class="btn btn-secondary btn-sm" id="umeClearKeyBtn" style="display:none;" data-no-loader>Clear</button>
+        <button type="button" class="btn btn-primary btn-sm" id="umeSaveSettingsBtn" data-no-loader>Save</button>
+      </div>
+    </div>
+    <div class="ume-settings-msg" id="umeSettingsMsg"></div>
+  </div>
+
+  <div class="ume-messages" id="umeMessages" aria-live="polite"></div>
+
+  <div class="ume-attach-preview" id="umeAttachPreview">
+    <img id="umeAttachThumb" src="" alt="Preview">
+    <span id="umeAttachName" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
+    <button type="button" class="ume-attach-remove" id="umeAttachRemove" aria-label="Remove image">&times;</button>
+  </div>
+
+  <div class="ume-composer">
+    <input type="file" id="umeImageInput" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+    <button type="button" class="ume-compose-btn" id="umeImageBtn" title="Attach image for analysis" aria-label="Attach image">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+        <circle cx="8.5" cy="8.5" r="1.5"/>
+        <polyline points="21 15 16 10 5 21"/>
+      </svg>
+    </button>
+    <textarea class="ume-compose-input" id="umeInput" rows="1" placeholder="Ask anything or describe your issue..."></textarea>
+    <button type="button" class="ume-compose-btn ume-compose-btn--send" id="umeSendBtn" title="Send" aria-label="Send message">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="22" y1="2" x2="11" y2="13"/>
+        <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+      </svg>
+    </button>
+  </div>
+</section>
+<script src="{{ url_for('static', filename='js/u_and_me.js') }}"></script>
+{% endif %}
 {% endblock %}

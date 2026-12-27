@@ -68,6 +68,7 @@ def create_app(config_name: str | None = None) -> Flask:
     from app.routes.reports import reports_bp
     from app.routes.support import support_bp
     from app.routes.notifications import notifications_bp
+    from app.routes.assistant import assistant_bp
 
     app.register_blueprint(public_bp)
     app.register_blueprint(auth_bp)
@@ -78,6 +79,7 @@ def create_app(config_name: str | None = None) -> Flask:
     app.register_blueprint(reports_bp)
     app.register_blueprint(support_bp)
     app.register_blueprint(notifications_bp)
+    app.register_blueprint(assistant_bp)
 
     # Enforce session_version revocation (e.g., after password reset)
     @app.before_request

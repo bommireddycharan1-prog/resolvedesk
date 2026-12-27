@@ -122,6 +122,15 @@
     </div>
   </div>
 
+  <div class="rd-page-loader" id="rdPageLoader" role="status" aria-live="polite" aria-hidden="true">
+    <div class="rd-loader-card">
+      <div class="rd-dots" aria-hidden="true">
+        <span></span><span></span><span></span>
+      </div>
+      <span class="rd-loader-text" id="rdLoaderText">Loading</span>
+    </div>
+  </div>
+
   <script src="{{ url_for('static', filename='js/main.js') }}"></script>
   <script src="{{ url_for('static', filename='js/validation.js') }}"></script>
   {% if current_user.is_authenticated %}

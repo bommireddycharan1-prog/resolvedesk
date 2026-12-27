@@ -1255,3 +1255,109 @@ html {
   border-color: #16a34a;
   color: #ffffff;
 }
+
+/* ==========================================================================
+   3-Dot Page Transition & Action Loading Indicators
+   ========================================================================== */
+.rd-page-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(242, 244, 247, 0.58);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 160ms ease, visibility 160ms ease;
+}
+
+[data-theme="dark"] .rd-page-loader {
+  background: rgba(15, 17, 21, 0.62);
+}
+
+.rd-page-loader.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.rd-loader-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 22px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-md);
+}
+
+.rd-loader-text {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-heading);
+  letter-spacing: -0.01em;
+}
+
+.rd-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rd-dots span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--brand);
+  display: inline-block;
+  animation: rdDotBounce 1.2s infinite ease-in-out both;
+}
+
+[data-theme="dark"] .rd-dots span {
+  background: #60a5fa;
+}
+
+.rd-dots span:nth-child(1) { animation-delay: -0.32s; }
+.rd-dots span:nth-child(2) { animation-delay: -0.16s; }
+.rd-dots span:nth-child(3) { animation-delay: 0s; }
+
+/* Inline 3 dots inside loading buttons */
+.btn.is-loading {
+  opacity: 0.88;
+  cursor: wait;
+  gap: 8px;
+}
+
+.btn .rd-dots--btn {
+  gap: 4px;
+  vertical-align: middle;
+}
+
+.btn .rd-dots--btn span {
+  width: 5px;
+  height: 5px;
+  background: currentColor;
+}
+
+@keyframes rdDotBounce {
+  0%, 80%, 100% {
+    transform: translateY(0) scale(0.75);
+    opacity: 0.4;
+  }
+  40% {
+    transform: translateY(-5px) scale(1.05);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rd-dots span {
+    animation: none;
+    opacity: 0.85;
+  }
+}

@@ -1,0 +1,462 @@
+/* ==========================================================================
+   U & ME — Student-Only Floating AI Assistant (Submit Complaint Page)
+   Light & Dark theme compatible. Ephemeral chat (cleared on exit/refresh).
+   ========================================================================== */
+
+.ume-bubble {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 950;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  background: linear-gradient(145deg, #1d4e89, #0f2744);
+  color: #ffffff;
+  box-shadow: 0 10px 26px rgba(15, 39, 68, 0.34);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.ume-bubble:hover {
+  transform: translateY(-2px) scale(1.04);
+  box-shadow: 0 14px 32px rgba(15, 39, 68, 0.42);
+}
+
+.ume-bubble:active {
+  transform: scale(0.97);
+}
+
+.ume-bubble svg {
+  width: 30px;
+  height: 30px;
+}
+
+.ume-bubble-badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #22c55e;
+  border: 2px solid var(--bg-surface);
+}
+
+.ume-bubble-tooltip {
+  position: fixed;
+  right: 92px;
+  bottom: 36px;
+  z-index: 949;
+  background: var(--bg-surface);
+  color: var(--text-heading);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-sm);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(6px);
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.ume-bubble:hover + .ume-bubble-tooltip,
+.ume-bubble:focus-visible + .ume-bubble-tooltip {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+/* Chat Drawer */
+.ume-panel {
+  position: fixed;
+  right: 24px;
+  bottom: 92px;
+  z-index: 960;
+  width: min(400px, calc(100vw - 24px));
+  height: min(600px, calc(100vh - 120px));
+  border-radius: 14px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 20px 48px rgba(15, 23, 42, 0.24);
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ume-panel.is-open {
+  display: flex;
+  animation: umeSlideUp 180ms ease;
+}
+
+@keyframes umeSlideUp {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.ume-header {
+  background: linear-gradient(135deg, #0f2744, #1d4e89);
+  color: #ffffff;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.ume-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ume-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ume-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+
+.ume-subtitle {
+  font-size: 0.69rem;
+  color: rgba(255, 255, 255, 0.8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ume-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ume-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+
+.ume-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* Collapsible Top Settings Bar (Provider + API Key + Model) */
+.ume-settings {
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 12px 14px;
+  display: none;
+  flex-direction: column;
+  gap: 9px;
+  flex-shrink: 0;
+}
+
+.ume-settings.is-open {
+  display: flex;
+}
+
+.ume-settings-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.ume-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ume-field label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ume-field input,
+.ume-field select {
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  font-family: inherit;
+}
+
+.ume-model-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.ume-model-row select {
+  flex: 1;
+  min-width: 0;
+}
+
+.ume-settings-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ume-key-status {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.ume-key-status.is-saved {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.ume-settings-msg {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.ume-settings-msg.is-error {
+  color: var(--danger);
+}
+
+/* Ephemeral Chat Messages Body */
+.ume-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--bg-canvas);
+}
+
+.ume-msg {
+  max-width: 88%;
+  padding: 9px 12px;
+  border-radius: 12px;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  word-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+.ume-msg--user {
+  align-self: flex-end;
+  background: var(--brand);
+  color: #ffffff;
+  border-bottom-right-radius: 3px;
+}
+
+.ume-msg--bot {
+  align-self: flex-start;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  border-bottom-left-radius: 3px;
+}
+
+.ume-msg--error {
+  align-self: flex-start;
+  background: var(--danger-bg);
+  color: var(--danger);
+  border: 1px solid var(--danger-border);
+  border-bottom-left-radius: 3px;
+  font-size: 0.8rem;
+}
+
+.ume-msg-img {
+  max-width: 100%;
+  max-height: 170px;
+  border-radius: 8px;
+  display: block;
+  margin-bottom: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+/* Suggested Complaint Draft Card inside Bot Message */
+.ume-draft-card {
+  margin-top: 8px;
+  padding: 10px 11px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--brand-border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.78rem;
+  white-space: normal;
+}
+
+.ume-draft-head {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--brand-text);
+}
+
+.ume-draft-line strong {
+  color: var(--text-heading);
+}
+
+.ume-draft-apply {
+  margin-top: 6px;
+  width: 100%;
+}
+
+/* Image Preview Strip above Composer */
+.ume-attach-preview {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: var(--bg-subtle);
+  border-top: 1px solid var(--border-subtle);
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.ume-attach-preview.is-visible {
+  display: flex;
+}
+
+.ume-attach-preview img {
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--border-default);
+}
+
+.ume-attach-remove {
+  margin-left: auto;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  padding: 2px 6px;
+}
+
+/* Composer */
+.ume-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.ume-compose-input {
+  flex: 1;
+  min-height: 36px;
+  max-height: 100px;
+  resize: none;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+
+.ume-compose-input:focus {
+  outline: none;
+  border-color: var(--brand);
+  background: var(--bg-surface);
+}
+
+.ume-compose-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ume-compose-btn:hover {
+  background: var(--bg-muted);
+}
+
+.ume-compose-btn--send {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #ffffff;
+}
+
+.ume-compose-btn--send:hover {
+  background: var(--brand-hover);
+}
+
+.ume-compose-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+  .ume-bubble {
+    right: 16px;
+    bottom: 16px;
+    width: 54px;
+    height: 54px;
+  }
+  .ume-panel {
+    right: 10px;
+    left: 10px;
+    bottom: 78px;
+    width: auto;
+    height: min(74vh, 560px);
+  }
+  .ume-bubble-tooltip {
+    display: none;
+  }
+  .ume-settings-row {
+    grid-template-columns: 1fr;
+  }
+}

@@ -142,10 +142,93 @@
     });
   });
 
+  // Global 3-dot page & action loader
+  const pageLoader = document.getElementById("rdPageLoader");
+  const loaderText = document.getElementById("rdLoaderText");
+  let loaderDelayTimer = null;
+  let loaderSafetyTimer = null;
+
+  function showLoader(message, immediate) {
+    if (!pageLoader) return;
+    clearTimeout(loaderDelayTimer);
+    clearTimeout(loaderSafetyTimer);
+    const apply = function () {
+      if (loaderText) loaderText.textContent = message || "Loading";
+      pageLoader.classList.add("is-visible");
+      pageLoader.setAttribute("aria-hidden", "false");
+    };
+    if (immediate) {
+      apply();
+    } else {
+      // Slight delay prevents flicker on instant/cached navigations
+      loaderDelayTimer = setTimeout(apply, 110);
+    }
+    // Safety auto-hide so UI never stays stuck on downloads/cancelled requests
+    loaderSafetyTimer = setTimeout(hideLoader, 15000);
+  }
+
+  function hideLoader() {
+    clearTimeout(loaderDelayTimer);
+    clearTimeout(loaderSafetyTimer);
+    if (!pageLoader) return;
+    pageLoader.classList.remove("is-visible");
+    pageLoader.setAttribute("aria-hidden", "true");
+  }
+
+  function setButtonLoading(btn, label) {
+    if (!btn || btn.classList.contains("is-loading")) return;
+    btn.dataset.originalHtml = btn.innerHTML;
+    btn.style.minWidth = btn.offsetWidth + "px";
+    btn.classList.add("is-loading");
+    btn.setAttribute("aria-busy", "true");
+    const safeLabel = label ? String(label).trim() : "";
+    const textHtml = safeLabel
+      ? "<span>" + safeLabel.replace(/[<>&"']/g, "") + "</span>"
+      : "";
+    btn.innerHTML =
+      textHtml +
+      '<span class="rd-dots rd-dots--btn" aria-hidden="true"><span></span><span></span><span></span></span>';
+  }
+
+  function resetLoadingButtons() {
+    document.querySelectorAll(".btn.is-loading").forEach(function (btn) {
+      if (btn.dataset.originalHtml !== undefined) {
+        btn.innerHTML = btn.dataset.originalHtml;
+        delete btn.dataset.originalHtml;
+      }
+      btn.style.minWidth = "";
+      btn.classList.remove("is-loading");
+      btn.removeAttribute("aria-busy");
+    });
+  }
+
+  window.ResolveDeskLoader = {
+    show: function (msg) { showLoader(msg, true); },
+    hide: hideLoader,
+    setButtonLoading: setButtonLoading,
+    resetButtons: resetLoadingButtons,
+  };
+
+  function guessFormLoaderText(form, btn) {
+    if (btn && btn.dataset.loadingText) return btn.dataset.loadingText;
+    if (form.dataset.loadingText) return form.dataset.loadingText;
+    const action = (form.getAttribute("action") || window.location.pathname || "").toLowerCase();
+    if (action.includes("resend") || action.includes("forgot") || action.includes("verify-existing")) return "Sending code";
+    if (action.includes("register")) return "Sending verification code";
+    if (action.includes("verify")) return "Verifying";
+    if (action.includes("login")) return "Signing in";
+    if (action.includes("logout")) return "Signing out";
+    if (action.includes("support")) return "Sending message";
+    if (action.includes("submit") || action.includes("complaints")) return "Submitting";
+    if (action.includes("delete")) return "Deleting";
+    return "Saving";
+  }
+
   if (modalOk) {
     modalOk.addEventListener("click", function () {
       if (pendingForm) {
         pendingForm.dataset.confirmed = "true";
+        showLoader(guessFormLoaderText(pendingForm, null), true);
         pendingForm.submit();
       }
       closeModal();
@@ -164,17 +247,62 @@
     }
   });
 
-  // Loading state on form submit to prevent double submissions
-  document.querySelectorAll("form[data-loading]").forEach(function (form) {
-    form.addEventListener("submit", function () {
-      if (!form.checkValidity()) return;
-      const btn = form.querySelector('button[type="submit"]');
-      if (btn) {
-        btn.classList.add("is-loading");
-        const label = btn.dataset.loadingText;
-        if (label) btn.textContent = label;
+  // Loading state on all non-opted-out form submissions (prevents double submit + shows 3 moving dots)
+  document.querySelectorAll("form").forEach(function (form) {
+    form.addEventListener("submit", function (e) {
+      if (e.defaultPrevented) return;
+      if (form.hasAttribute("data-no-loader")) return;
+      if (form.hasAttribute("data-confirm") && form.dataset.confirmed !== "true") return;
+      if (typeof form.checkValidity === "function" && !form.checkValidity()) return;
+
+      const btn = e.submitter || form.querySelector('button[type="submit"]');
+      const method = (form.getAttribute("method") || "GET").toUpperCase();
+      const label = method === "GET" ? "Loading" : guessFormLoaderText(form, btn);
+
+      if (btn && btn.tagName === "BUTTON") {
+        setButtonLoading(btn, btn.dataset.loadingText || label);
       }
+      showLoader(label, true);
     });
+  });
+
+  // Show 3-dot page transition loader when navigating between internal pages
+  document.addEventListener("click", function (e) {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const link = e.target.closest("a[href]");
+    if (!link) return;
+    if (link.hasAttribute("data-no-loader") || link.hasAttribute("download")) return;
+    const target = (link.getAttribute("target") || "").toLowerCase();
+    if (target && target !== "_self") return;
+    const rawHref = (link.getAttribute("href") || "").trim();
+    if (!rawHref || rawHref.startsWith("#") || rawHref.startsWith("javascript:") || rawHref.startsWith("mailto:") || rawHref.startsWith("tel:")) return;
+
+    let dest;
+    try {
+      dest = new URL(link.href, window.location.href);
+    } catch (err) {
+      return;
+    }
+    if (dest.origin !== window.location.origin) return;
+    // Skip same-page hash jumps
+    if (dest.pathname === window.location.pathname && dest.search === window.location.search && dest.hash) return;
+    // Skip file downloads (CSV/PDF export endpoints)
+    if (dest.pathname.includes("/export") || dest.pathname.includes("/download") || dest.pathname.endsWith(".csv") || dest.pathname.endsWith(".pdf")) return;
+
+    showLoader("Loading", false);
+  });
+
+  // Always clear loader when page finishes loading or is restored via Back/Forward (bfcache)
+  window.addEventListener("pageshow", function () {
+    hideLoader();
+    resetLoadingButtons();
+  });
+  window.addEventListener("load", hideLoader);
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") {
+      // Clear any orphaned loader if user returned to tab
+      clearTimeout(loaderDelayTimer);
+    }
   });
 
   // Copy reference number buttons
