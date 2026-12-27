@@ -9,9 +9,22 @@ import base64
 import html
 import json
 import logging
+import re
 import urllib.error
 import urllib.request
+import uuid
 from flask import current_app
+
+
+def _default_reply_to(cfg) -> str:
+    mail_from = (cfg.get("MAIL_FROM") or "").strip()
+    m = re.search(r"<([^>]+@[^>]+)>", mail_from)
+    if m:
+        return m.group(1).strip()
+    if "@" in mail_from:
+        return mail_from
+    support = (cfg.get("SUPPORT_EMAIL") or "").strip()
+    return support if (support and "@" in support) else ""
 
 logger = logging.getLogger("complaint_management.email")
 
@@ -50,7 +63,7 @@ def _render_otp_email(
     )
 
     if purpose == "RESET":
-        subject = "ResolveDesk — Password Reset Verification Code"
+        subject = "Your ResolveDesk password reset code"
         heading = "Reset your ResolveDesk password"
         intro = (
             "We received a request to reset the password for your SASI Institute "
@@ -62,7 +75,7 @@ def _render_otp_email(
         )
         badge_label = "Password Recovery"
     else:
-        subject = "ResolveDesk — Verify Your College Email"
+        subject = "Your ResolveDesk verification code"
         heading = "Verify your SASI college email"
         intro = (
             "Thank you for registering with ResolveDesk, the SASI Institute Complaint "
@@ -182,15 +195,22 @@ def send_otp_email(
     mail_from = cfg["MAIL_FROM"]
     timeout = int(cfg.get("MAIL_TIMEOUT_SECONDS", 15))
 
-    payload = json.dumps(
-        {
-            "from": mail_from,
-            "to": [to_email],
-            "subject": subject,
-            "html": html_body,
-            "text": plain_text,
-        }
-    ).encode("utf-8")
+    reply_to = _default_reply_to(cfg)
+    email_body = {
+        "from": mail_from,
+        "to": [to_email],
+        "subject": subject,
+        "html": html_body,
+        "text": plain_text,
+        "headers": {
+            "X-Entity-Ref-ID": uuid.uuid4().hex,
+            "Auto-Submitted": "auto-generated",
+        },
+    }
+    if reply_to and "@" in reply_to:
+        email_body["reply_to"] = reply_to
+
+    payload = json.dumps(email_body).encode("utf-8")
 
     req = urllib.request.Request(
         api_url,
@@ -353,6 +373,7 @@ def send_support_email(
         "subject": full_subject,
         "html": html_body,
         "text": plain_text,
+        "headers": {"X-Entity-Ref-ID": uuid.uuid4().hex},
     }
     if attachment_filename and attachment_bytes:
         body_dict["attachments"] = [

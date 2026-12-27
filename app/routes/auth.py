@@ -132,7 +132,7 @@ def register():
 
     if request.method == "POST":
         allowed, retry_after = check_rate_limit(
-            f"register:{_client_ip() or 'unknown'}", limit=8, window_seconds=900
+            f"register:{_client_ip() or 'unknown'}", limit=30, window_seconds=900
         )
         if not allowed:
             flash(f"Too many registration attempts. Please try again in {retry_after} seconds.", "danger")
