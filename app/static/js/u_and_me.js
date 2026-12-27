@@ -14,6 +14,7 @@
 
   const bubble = document.getElementById("umeBubble");
   const panel = document.getElementById("umePanel");
+  const backdrop = document.getElementById("umeBackdrop");
   if (!bubble || !panel) return;
 
   const csrfToken = (document.querySelector('meta[name="csrf-token"]') || {}).content || "";
@@ -549,24 +550,48 @@
     });
   }
 
-  // Open / Close drawer (closing preserves chat in memory; refresh/navigation clears it)
-  bubble.addEventListener("click", function () {
-    const opening = !panel.classList.contains("is-open");
-    panel.classList.toggle("is-open", opening);
-    bubble.setAttribute("aria-expanded", String(opening));
-    if (opening) {
+  // Open / Close drawer with full backdrop lock (blocks background taps & scroll)
+  function setPanelOpen(open) {
+    panel.classList.toggle("is-open", open);
+    if (backdrop) {
+      backdrop.classList.toggle("is-open", open);
+      backdrop.setAttribute("aria-hidden", String(!open));
+    }
+    bubble.setAttribute("aria-expanded", String(open));
+    document.body.style.overflow = open ? "hidden" : "";
+    document.documentElement.style.overflow = open ? "hidden" : "";
+    if (open) {
       setSettingsView(false); // Always open in Chat view; settings ONLY open when user clicks Key icon
       renderWelcome();
       fetchSettings();
     }
+  }
+
+  bubble.addEventListener("click", function () {
+    setPanelOpen(!panel.classList.contains("is-open"));
   });
 
   if (closeBtn) {
     closeBtn.addEventListener("click", function () {
-      panel.classList.remove("is-open");
-      bubble.setAttribute("aria-expanded", "false");
+      setPanelOpen(false);
     });
   }
+
+  // Absorb all taps/scrolls on the backdrop so the page behind cannot be interacted with
+  if (backdrop) {
+    backdrop.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    backdrop.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
+    backdrop.addEventListener("wheel", function (e) { e.preventDefault(); }, { passive: false });
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && panel.classList.contains("is-open")) {
+      setPanelOpen(false);
+    }
+  });
 
   // Key icon switches cleanly between Chat view and separate Settings view
   if (settingsToggle) {

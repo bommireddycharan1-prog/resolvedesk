@@ -1211,11 +1211,19 @@
 @media (max-width: 480px) {
   .topbar-right .topbar-action-btn,
   .topbar-right .btn-secondary { display: none; }
+  .topbar { padding: 0 10px; gap: 8px; }
+  .topbar-title { font-size: 0.92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
+  .app-content { padding: 12px 10px 24px; }
+  .panel-body { padding: 14px 12px; }
+  .panel-header { padding: 12px; flex-wrap: wrap; gap: 8px; }
   .filter-select { flex: 1 1 100%; }
   .page-header > a,
   .page-header > form,
   .page-header > div:last-child:not(:first-child) { width: 100%; }
-  .table-title-link { max-width: 210px; }
+  .table-title-link { max-width: 185px; }
+  .kpi-strip, .kpi-strip-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi-cell { padding: 12px 10px; }
+  .kpi-value { font-size: 1.35rem; }
 }
 
 /* ── Chat Voice & Video Call Controls ──────────────────────────── */

@@ -1361,3 +1361,28 @@ html {
     opacity: 0.85;
   }
 }
+
+/* ==========================================================================
+   Global Mobile Fit Polish (360px–768px phones, zero horizontal overflow)
+   ========================================================================== */
+html, body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+@media (max-width: 640px) {
+  .container {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .form-grid-2 {
+    grid-template-columns: 1fr !important;
+  }
+  .auth-card {
+    padding: 22px 16px;
+  }
+  .btn {
+    white-space: normal;
+    text-align: center;
+  }
+}

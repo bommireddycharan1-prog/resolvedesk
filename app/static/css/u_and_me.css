@@ -72,6 +72,22 @@
   transform: translateX(0);
 }
 
+/* Full-screen blocking backdrop behind U & ME so background cannot be tapped or scrolled */
+.ume-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 955;
+  background: rgba(15, 23, 42, 0.38);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  display: none;
+  touch-action: none;
+}
+
+.ume-backdrop.is-open {
+  display: block;
+}
+
 /* Chat Drawer */
 .ume-panel {
   position: fixed;
@@ -577,11 +593,15 @@
     height: 54px;
   }
   .ume-panel {
+    inset: 10px;
     right: 10px;
     left: 10px;
-    bottom: 78px;
+    bottom: 10px;
+    top: 10px;
     width: auto;
-    height: min(74vh, 560px);
+    height: auto;
+    max-height: calc(100dvh - 20px);
+    border-radius: 14px;
   }
   .ume-bubble-tooltip {
     display: none;
